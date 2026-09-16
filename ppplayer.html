@@ -15,9 +15,9 @@
       --border: #1f1f1f;
       --border-2: #2e2e2e;
       --border-3: #3a3a3a;
-      --text: #e8eaed;
-      --text-muted: #6b7280;
-      --text-dim: #343a40;
+      --text: #f3f4f6;
+      --text-muted: #a3abb8;
+      --text-dim: #7d8695;
       --accent: #5b5bd6;
       --accent-glow: rgba(91,91,214,0.25);
       --danger: #dc2626;
@@ -28,7 +28,7 @@
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif;
-      font-size: 12px;
+      font-size: 14px;
       height: 100vh;
       display: flex;
       flex-direction: column;
@@ -41,8 +41,7 @@
       display: flex;
       align-items: center;
       height: 52px;
-      border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
+            flex-shrink: 0;
       background: var(--surface);
     }
     .header-section {
@@ -52,40 +51,99 @@
       padding: 0 18px;
       height: 100%;
     }
-    .header-section + .header-section { border-left: 1px solid var(--border); }
     .header-section.grow { flex: 1; }
-    .header-section.right { margin-left: auto; border-left: 1px solid var(--border); }
+    .header-section.right { margin-left: auto; }
 
-    .logo { font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: var(--text); }
+    .logo { font-size: 13px; font-weight: 700; letter-spacing: 0.18em; color: var(--text); }
+    .logo-wrap { display: flex; align-items: baseline; gap: 6px; }
+    .app-version { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: var(--text-muted); }
+
+    /* ── Scene ─────────────────────────────────────────────────────── */
+    .scene-wrap { display: flex; align-items: center; gap: 8px; }
+    .scene-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-muted); }
+    .scene-name {
+      font-size: 12px; color: var(--text-muted); max-width: 120px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: italic;
+    }
+    .scene-btn {
+      padding: 6px 10px; border: none; border-radius: 0;
+      background: var(--surface-2); color: var(--text-muted); font-size: 11px;
+      font-weight: 700; letter-spacing: 0.08em; cursor: pointer; transition: all 0.12s;
+    }
+    .scene-btn:hover { border-color: var(--border-3); color: var(--text); }
+    .scene-btn.scene-btn-icon { display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; color: var(--text); }
+    .scene-btn.scene-save { border-color: rgba(91,91,214,0.4); color: var(--accent); }
+    .scene-btn.scene-save:hover { background: rgba(91,91,214,0.12); border-color: var(--accent); }
+    @keyframes sceneFlash { 0%,100%{opacity:1;} 40%{opacity:0.3;} }
+    .scene-flash { animation: sceneFlash 0.5s ease; }
+
+    /* ── Photo Reference ─────────────────────────────────────────── */
+    .photo-track-btn { font-size: 13px !important; }
+    .photo-track-btn.has-photo { background-size: cover !important; background-position: center !important; border: none; border-radius: 0; }
+    #photo-ov-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 200;
+      display: none; align-items: center; justify-content: center; cursor: pointer;
+    }
+    #photo-ov-bg.open { display: flex; }
+    .photo-ov-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: default; }
+    .photo-ov-img { max-width: 88vw; max-height: 80vh; border-radius: 0; display: block; box-shadow: 0 8px 40px rgba(0,0,0,0.7); }
+    .photo-ov-meta { display: flex; align-items: center; gap: 14px; }
+    .photo-ov-name { font-size: 13px; color: var(--text-muted); letter-spacing: 0.06em; }
+    .photo-ov-remove {
+      padding: 6px 12px; border: none; border-radius: 0;
+      background: rgba(240,68,56,0.1); color: #f04438; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.08em; cursor: pointer; transition: all 0.12s;
+    }
+    .photo-ov-remove:hover { background: rgba(240,68,56,0.22); }
+
+    /* ── Clock Division ──────────────────────────────────────────── */
+    .clk-pills { display: flex; gap: 3px; padding: 4px 4px 0; }
+    .clk-pill {
+      flex: 1; padding: 3px 0; border: none; border-radius: 0;
+      background: transparent; color: var(--text-dim); font-size: 9px; font-weight: 700;
+      letter-spacing: 0.04em; cursor: pointer; transition: all 0.1s; text-align: center;
+    }
+    .clk-pill:hover { color: var(--text-muted); border-color: var(--border-2); }
 
     /* BPM */
     .bpm-wrap { display: flex; align-items: center; gap: 8px; }
-    .bpm-label { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-muted); }
+    .click-wrap { display: flex; align-items: center; gap: 8px; }
+    .click-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-muted); }
+    .click-vol-slider {
+      -webkit-appearance: none; width: 60px; height: 4px;
+      background: var(--surface-3); border-radius: 0; cursor: pointer; outline: none;
+    }
+    .click-vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: var(--text-muted); cursor: pointer;
+    }
+    .click-vol-slider:hover::-webkit-slider-thumb { background: var(--text); }
+    .bpm-label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-muted); }
     .bpm-value {
-      font-size: 20px; font-weight: 200; color: var(--text);
-      width: 46px; text-align: center; cursor: ns-resize; user-select: none;
+      font-size: 22px; font-weight: 200; color: var(--text);
+      width: 50px; text-align: center; cursor: ns-resize; user-select: none;
     }
     .bpm-value.editing { cursor: text; }
     .bpm-input {
-      width: 46px; font-size: 20px; font-weight: 200; color: var(--text);
-      background: transparent; border: none; border-bottom: 1px solid var(--accent);
+      width: 50px; font-size: 22px; font-weight: 200; color: var(--text);
+      background: transparent; border: none;
       outline: none; text-align: center; padding: 0; font-family: inherit;
     }
     .bpm-arrows { display: flex; flex-direction: column; gap: 2px; }
     .bpm-arrow {
-      width: 16px; height: 13px; background: var(--surface-2); border: 1px solid var(--border-2);
+      width: 20px; height: 16px; background: var(--surface-2); border: none;
       color: var(--text-muted); cursor: pointer; display: flex; align-items: center;
-      justify-content: center; border-radius: 3px; font-size: 9px; line-height: 1; transition: all 0.1s;
+      justify-content: center; border-radius: 0; font-size: 11px; line-height: 1; transition: all 0.1s;
     }
     .bpm-arrow:hover { border-color: var(--border-3); color: var(--text); }
 
     /* Loop */
     .loop-wrap { display: flex; align-items: center; gap: 6px; }
-    .loop-label { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-muted); }
+    .loop-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-muted); }
     .loop-pills { display: flex; gap: 2px; }
     .loop-pill {
-      padding: 4px 9px; border: 1px solid var(--border-2); border-radius: 4px;
-      background: transparent; color: var(--text-muted); font-size: 10px; font-weight: 600;
+      padding: 5px 10px; border: none; border-radius: 0;
+      background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600;
       cursor: pointer; transition: all 0.12s;
     }
     .loop-pill.active { border-color: var(--pl-accent); color: var(--pl-accent); background: rgba(247,144,9,0.08); }
@@ -93,13 +151,12 @@
 
     /* Transport */
     .t-btn {
-      width: 32px; height: 32px; border: 1px solid var(--border-2); border-radius: 6px;
+      width: 40px; height: 40px; border: none; border-radius: 0;
       background: var(--surface-2); color: var(--text-muted); cursor: pointer;
       display: flex; align-items: center; justify-content: center; transition: all 0.12s;
     }
     .t-btn:hover { border-color: var(--border-3); color: var(--text); }
     .t-btn.play-active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .t-btn.rec-active  { background: var(--danger); border-color: var(--danger); color: #fff; }
 
     /* ── Main ──────────────────────────────────────────────────────── */
     .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
@@ -118,7 +175,7 @@
       flex-shrink: 0;
     }
     .zone-label {
-      font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: var(--text-dim);
+      font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: var(--text-dim);
     }
     .zone-label.pl { color: var(--pl-accent); opacity: 0.7; }
     .zone-label.seq { color: var(--accent); opacity: 0.7; }
@@ -131,8 +188,8 @@
 
     .track-action-btn {
       display: flex; align-items: center; gap: 5px;
-      padding: 4px 10px; border-radius: 4px; font-size: 9px; font-weight: 600;
-      letter-spacing: 0.06em; cursor: pointer; transition: all 0.14s; border: 1px solid;
+      padding: 5px 11px; border-radius: 0; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.06em; cursor: pointer; transition: all 0.14s; border: none;
     }
     .track-action-btn.add {
       background: transparent; border-color: var(--border-2); color: var(--text-dim);
@@ -153,10 +210,10 @@
 
     /* Step ruler */
     .step-ruler {
-      display: flex; gap: 3px; padding-left: 210px; margin-bottom: 4px; flex-shrink: 0; width: 100%;
+      display: flex; gap: 3px; padding-left: 283px; margin-bottom: 4px; flex-shrink: 0; width: 100%;
     }
     .step-num {
-      flex: 1; min-width: 40px; text-align: center; font-size: 9px;
+      flex: 1; min-width: 40px; text-align: center; font-size: 11px;
       color: transparent; user-select: none; font-weight: 500;
     }
     .step-num.bar { color: var(--text-dim); }
@@ -178,115 +235,184 @@
 
     /* Track controls */
     .track-ctrl {
-      width: 207px; flex-shrink: 0; display: flex; flex-direction: column;
+      width: 280px; flex-shrink: 0; display: flex; flex-direction: column;
       justify-content: center; gap: 5px; padding: 6px 8px 6px 0; align-self: stretch;
     }
     .track-ctrl-top { display: flex; align-items: center; gap: 7px; }
 
-    .track-stripe { width: 2px; height: 100%; border-radius: 1px; flex-shrink: 0; align-self: stretch; }
+    .track-stripe { width: 2px; height: 100%; border-radius: 0; flex-shrink: 0; align-self: stretch; }
 
     .track-name-btn {
       flex: 1; text-align: left; background: transparent; border: none;
-      color: var(--text-muted); font-size: 11px; cursor: pointer;
+      color: var(--text-muted); font-size: 13px; cursor: pointer;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; transition: color 0.12s;
     }
     .track-name-btn:hover { color: var(--text); }
 
     .vol-track {
-      height: 5px; background: var(--surface-3); border-radius: 3px;
+      height: 5px; background: var(--surface-3); border-radius: 0;
       cursor: ew-resize; position: relative; overflow: visible;
     }
     .vol-track::after {
       content: ''; position: absolute; top: -2px; bottom: -2px; left: 50%;
       width: 1px; background: rgba(255,255,255,0.18); pointer-events: none;
     }
-    .vol-fill { height: 100%; border-radius: 2px; background: var(--border-3); pointer-events: none; max-width: 100%; }
+    .vol-fill { height: 100%; border-radius: 0; background: var(--border-3); pointer-events: none; max-width: 100%; }
 
     .icon-btn {
-      width: 18px; height: 18px; background: transparent; border: none;
+      width: 25px; height: 25px; background: transparent; border: none;
       color: var(--text-dim); cursor: pointer; display: flex; align-items: center;
-      justify-content: center; border-radius: 3px; font-size: 9px; font-weight: 700;
+      justify-content: center; border-radius: 0; font-size: 12px; font-weight: 700;
       letter-spacing: 0.05em; transition: all 0.1s; flex-shrink: 0;
     }
     .icon-btn:hover { color: var(--text-muted); background: var(--surface-3); }
     .icon-btn.on     { color: #fff; background: var(--accent); }
     .icon-btn.danger { color: #fff; background: #c0392b; }
-    .icon-btn.skip   { font-size: 7px; width: 22px; }
+    .icon-btn.skip   { font-size: 10px; width: 29px; }
+    .icon-btn.live-armed { color: #fff; background: #dc2626; animation: recpulse 1.1s ease-in-out infinite; }
+    .icon-btn.queued-activate { color: #f59e0b; background: rgba(245,158,11,0.12); animation: queuedpulse 1s ease-in-out infinite; }
+
+    #ext-clock-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-2); transition: background 0.15s; }
+    #ext-clock-dot.active { background: #22c55e; box-shadow: 0 0 6px rgba(34,197,94,0.7); }
+
+    .midi-activity-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--border-2); transition: background 0.05s, box-shadow 0.05s; flex-shrink: 0; }
+    .midi-activity-dot.flash { background: #22c55e; box-shadow: 0 0 5px rgba(34,197,94,0.85); }
+
+    /* ── Latency Debug HUD ──────────────────────────────────────────── */
+    #debug-hud {
+      position: fixed; bottom: 14px; right: 14px; z-index: 300;
+      width: 260px; background: rgba(10,10,10,0.92); border: none;
+      border-radius: 0; padding: 10px 12px; font-family: 'SF Mono', Menlo, monospace;
+      font-size: 12px; color: var(--text-muted); display: none; backdrop-filter: blur(4px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5); pointer-events: none;
+    }
+    #debug-hud.open { display: block; }
+    .debug-hud-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--text);
+      margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .debug-hud-row {
+      display: flex; justify-content: space-between; gap: 8px; padding: 3px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .debug-hud-row .val { color: var(--text); }
+    .debug-hud-row .val.warn { color: #f59e0b; }
+    .debug-hud-copy-btn {
+      pointer-events: auto; background: var(--surface-2); border: none;
+      border-radius: 0; color: var(--text-muted); font-size: 11px; font-family: inherit;
+      padding: 4px 9px; cursor: pointer; transition: all 0.1s;
+    }
+    .debug-hud-copy-btn:hover { color: var(--text); border-color: var(--border-3); }
+
+    #debug-export-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 400;
+      display: none; align-items: center; justify-content: center;
+    }
+    #debug-export-bg.open { display: flex; }
+    .debug-export-panel {
+      width: 680px; max-width: 92vw; height: 70vh; background: #141414;
+      border: none; border-radius: 0; overflow: hidden;
+      display: flex; flex-direction: column; box-shadow: 0 32px 80px rgba(0,0,0,0.7);
+    }
+    .debug-export-top {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px;       font-size: 12px; letter-spacing: 0.06em; color: var(--text-muted);
+    }
+    #debug-export-text {
+      flex: 1; width: 100%; resize: none; border: none; outline: none;
+      background: #0c0c0c; color: var(--text); font-family: 'SF Mono', Menlo, monospace;
+      font-size: 12px; line-height: 1.5; padding: 12px 14px;
+    }
+    .debug-hud-row .val.bad  { color: #ef4444; }
+    .debug-hud-log {
+      margin-top: 8px; max-height: 110px; overflow-y: auto;
+      font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums;
+      pointer-events: auto; user-select: text;
+    }
+    .debug-hud-log div { padding: 1px 0; }
+
+    .scene-btn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
 
     /* Step blocks */
     .step-block {
-      flex: 1; min-width: 40px; border-radius: 5px; background: var(--surface-2);
-      border: 1px solid var(--border); cursor: pointer; transition: border-color 0.1s, background 0.1s;
+      flex: 1; min-width: 40px; border-radius: 0; background: var(--surface-2);
+      border: none; cursor: pointer; transition: border-color 0.1s, background 0.1s;
       position: relative; flex-shrink: 0; overflow: hidden;
     }
     .step-block:hover { border-color: var(--border-2); background: var(--surface-3); }
     .step-block.group-start { border-left-color: var(--border-2); }
-    .step-block.filled { border-width: 1px; }
+    .step-block.filled { border-width: 1px; background: var(--acc-bg); }
     .step-block.filled:hover { filter: brightness(1.12); }
-    .step-block.playhead { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
-    .step-block.playhead.filled { outline-color: rgba(255,255,255,0.75); }
+    .step-block.filled.playhead { background: var(--acc); }
     .block-label {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 7px; font-weight: 600; letter-spacing: 0.04em; padding: 3px;
+      font-size: 9px; font-weight: 600; letter-spacing: 0.04em; padding: 3px;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
     }
-    .step-block.col-active:not(.filled) { background: var(--surface-3); }
     .step-block.filled { cursor: grab; }
     .step-block.filled:active { cursor: grabbing; }
-    .step-block.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(91,91,214,0.12); }
+    .step-block.drag-over { background: rgba(91,91,214,0.12); }
+    .step-block.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .voc-grid-step.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .voc-grid-step.drag-over { background: rgba(91,91,214,0.12); }
+    .voc-grid-step.vg-filled { cursor: grab; }
+    .voc-grid-step.vg-filled:active { cursor: grabbing; }
 
     /* ── Bottom bar ────────────────────────────────────────────────── */
     .bottom-bar {
-      border-top: 1px solid var(--border); display: flex; align-items: center;
+      display: flex; align-items: center;
       height: 44px; flex-shrink: 0; background: var(--surface);
     }
     .bottom-section { display: flex; align-items: center; gap: 8px; padding: 0 16px; height: 100%; }
-    .bottom-section + .bottom-section { border-left: 1px solid var(--border); }
     .bottom-section.grow { flex: 1; }
-    .section-label { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-dim); }
+    .section-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-dim); }
     .pill-group { display: flex; gap: 3px; }
     .pill {
-      padding: 4px 10px; border: 1px solid var(--border-2); border-radius: 4px;
-      background: transparent; color: var(--text-muted); font-size: 10px; font-weight: 600;
+      padding: 5px 11px; border: none; border-radius: 0;
+      background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600;
       cursor: pointer; transition: all 0.12s;
     }
     .pill.active { border-color: var(--accent); color: var(--accent); background: rgba(91,91,214,0.07); }
     .pill:hover:not(.active) { border-color: var(--border-3); color: var(--text); }
+    .pill.queued { border-color: #f59e0b; color: #f59e0b; animation: queuedpulse 1s ease-in-out infinite; }
+    @keyframes queuedpulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,0.4); }
+      50%      { box-shadow: 0 0 0 6px rgba(245,158,11,0); }
+    }
 
     /* ── FX Bar ─────────────────────────────────────────────────────── */
     .fx-bar {
-      border-top: 1px solid var(--border); display: flex; align-items: center;
+      display: flex; align-items: center;
       height: 80px; flex-shrink: 0; background: var(--bg);
     }
     .fx-section { display: flex; align-items: center; gap: 14px; padding: 0 18px; height: 100%; }
-    .fx-section + .fx-section { border-left: 1px solid var(--border); }
-    .fx-name { font-size: 10px; font-weight: 600; letter-spacing: 0.07em; color: var(--text-muted); }
+    .fx-name { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; color: var(--text-muted); }
     .toggle-switch {
-      width: 26px; height: 13px; background: var(--surface-3); border-radius: 7px;
+      width: 52px; height: 26px; background: var(--surface-3); border-radius: 0;
       position: relative; cursor: pointer; transition: background 0.18s; flex-shrink: 0;
     }
     .toggle-switch.on { background: var(--accent); }
     .toggle-switch::after {
-      content: ''; position: absolute; width: 9px; height: 9px; border-radius: 50%;
-      background: #fff; top: 2px; left: 2px; transition: transform 0.18s;
+      content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+      background: #fff; top: 4px; left: 4px; transition: transform 0.18s;
     }
-    .toggle-switch.on::after { transform: translateX(13px); }
+    .toggle-switch.on::after { transform: translateX(26px); }
     .knob-row { display: flex; align-items: flex-end; gap: 10px; }
     .knob-group { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     .knob {
       width: 52px; height: 52px; border-radius: 50%; background: var(--surface-2);
-      border: 1px solid var(--border-2); position: relative; cursor: pointer; transition: border-color 0.12s;
+      border: none; position: relative; cursor: pointer; transition: border-color 0.12s;
     }
     .knob:hover { border-color: var(--border-3); }
     .knob-dot {
       position: absolute; width: 3px; height: 14px; background: var(--text-muted);
-      border-radius: 1px; top: 6px; left: 50%;
+      border-radius: 0; top: 6px; left: 50%;
       transform-origin: bottom center; transform: translateX(-50%) rotate(var(--angle, -40deg));
     }
-    .knob-lbl { font-size: 8px; letter-spacing: 0.06em; color: var(--text-dim); text-transform: uppercase; }
+    .knob-lbl { font-size: 10px; letter-spacing: 0.06em; color: var(--text-dim); text-transform: uppercase; }
     .midi-select {
-      background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 4px;
-      color: var(--text-muted); font-size: 9px; font-family: inherit; padding: 3px 6px;
+      background: var(--surface-2); border: none; border-radius: 0;
+      color: var(--text-muted); font-size: 11px; font-family: inherit; padding: 4px 7px;
       cursor: pointer; outline: none; max-width: 150px; display: none;
     }
     .midi-select:focus { border-color: var(--border-3); color: var(--text); }
@@ -299,30 +425,29 @@
     }
     .overlay-bg.open { display: flex; }
     .overlay-panel {
-      background: #141414; border: 1px solid var(--border-3); border-radius: 12px;
-      width: 660px; max-width: 96vw; box-shadow: 0 32px 80px rgba(0,0,0,0.7); overflow: hidden;
+      background: #141414; border: none; border-radius: 0;
+      width: 820px; max-width: 96vw; box-shadow: 0 32px 80px rgba(0,0,0,0.7); overflow: hidden;
     }
     .overlay-top {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 18px; border-bottom: 1px solid var(--border);
-    }
+      padding: 14px 18px;     }
     .overlay-track-indicator { display: flex; align-items: center; gap: 8px; }
     .overlay-color-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .overlay-title { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--text); }
-    .overlay-step { font-size: 10px; color: var(--text-muted); }
+    .overlay-title { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: var(--text); }
+    .overlay-step { font-size: 12px; color: var(--text-muted); }
     .overlay-close {
-      width: 22px; height: 22px; background: var(--surface-2); border: 1px solid var(--border-2);
-      border-radius: 4px; color: var(--text-muted); cursor: pointer;
-      display: flex; align-items: center; justify-content: center; font-size: 12px; transition: all 0.1s;
+      width: 26px; height: 26px; background: var(--surface-2); border: none;
+      border-radius: 0; color: var(--text-muted); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.1s;
     }
     .overlay-close:hover { color: var(--text); border-color: var(--border-3); }
-    .overlay-tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .overlay-tabs { display: flex; }
     .o-tab {
-      flex: 1; padding: 10px; text-align: center; font-size: 9px; font-weight: 700;
+      flex: 1; padding: 10px; text-align: center; font-size: 11px; font-weight: 700;
       letter-spacing: 0.1em; color: var(--text-muted); cursor: pointer;
-      border-bottom: 2px solid transparent; transition: all 0.12s;
+      transition: all 0.12s;
     }
-    .o-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .o-tab.active { color: var(--text); }
     .o-tab:hover:not(.active) { color: var(--text); }
     .overlay-body { padding: 18px; min-height: 160px; }
     .o-panel { display: none; }
@@ -330,50 +455,50 @@
 
     /* Upload */
     .drop-zone {
-      border: 2px dashed var(--border-2); border-radius: 8px; padding: 28px 20px;
+      border: none; border-radius: 0; padding: 28px 20px;
       text-align: center; cursor: pointer; transition: all 0.15s;
     }
     .drop-zone:hover, .drop-zone.drag { border-color: var(--accent); background: rgba(91,91,214,0.04); }
     .drop-icon { font-size: 26px; margin-bottom: 8px; }
-    .drop-primary { color: var(--text-muted); font-size: 12px; margin-bottom: 4px; }
-    .drop-secondary { color: var(--text-dim); font-size: 10px; }
+    .drop-primary { color: var(--text-muted); font-size: 14px; margin-bottom: 4px; }
+    .drop-secondary { color: var(--text-dim); font-size: 12px; }
     .file-preview {
       display: none; align-items: center; gap: 12px; padding: 12px;
-      background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px;
+      background: var(--surface-2); border: none; border-radius: 0;
     }
     .file-preview.visible { display: flex; }
     .file-icon { font-size: 20px; }
     .file-info { flex: 1; }
-    .file-name { color: var(--text); font-size: 11px; font-weight: 500; margin-bottom: 2px; }
-    .file-meta { color: var(--text-muted); font-size: 10px; }
-    .file-clear { cursor: pointer; color: var(--text-dim); font-size: 14px; transition: color 0.1s; }
+    .file-name { color: var(--text); font-size: 13px; font-weight: 500; margin-bottom: 2px; }
+    .file-meta { color: var(--text-muted); font-size: 12px; }
+    .file-clear { cursor: pointer; color: var(--text-dim); font-size: 17px; transition: color 0.1s; }
     .file-clear:hover { color: var(--danger); }
 
     /* URL */
     .url-row { display: flex; gap: 8px; margin-bottom: 10px; }
     .url-input {
-      flex: 1; background: var(--surface-2); border: 1px solid var(--border-2);
-      border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 12px;
+      flex: 1; background: var(--surface-2); border: none;
+      border-radius: 0; padding: 8px 12px; color: var(--text); font-size: 12px;
       outline: none; transition: border-color 0.12s;
     }
     .url-input:focus { border-color: var(--accent); }
     .url-input::placeholder { color: var(--text-dim); }
     .url-pill {
       display: none; align-items: center; gap: 6px; padding: 7px 12px;
-      background: var(--surface-2); border: 1px solid var(--border-2);
-      border-radius: 6px; font-size: 10px; color: var(--text-muted); transition: all 0.12s;
+      background: var(--surface-2); border: none;
+      border-radius: 0; font-size: 12px; color: var(--text-muted); transition: all 0.12s;
     }
     .url-pill.visible { display: flex; }
     .url-pill-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .url-note { font-size: 9px; color: var(--text-dim); margin-top: 8px; }
+    .url-note { font-size: 11px; color: var(--text-dim); margin-top: 8px; }
 
     /* Record */
     .record-center { display: flex; flex-direction: column; align-items: center; gap: 12px; }
     .level-bars { display: flex; gap: 2px; align-items: flex-end; height: 24px; }
-    .lvl-bar { width: 3px; background: var(--border-2); border-radius: 1px; transition: height 0.08s; min-height: 3px; }
+    .lvl-bar { width: 3px; background: var(--border-2); border-radius: 0; transition: height 0.08s; min-height: 3px; }
     .big-rec-btn {
       width: 56px; height: 56px; border-radius: 50%; background: #140808;
-      border: 2px solid #3c1010; color: #ef4444; cursor: pointer;
+      border: none; color: #ef4444; cursor: pointer;
       display: flex; align-items: center; justify-content: center; transition: all 0.18s;
     }
     .big-rec-btn:hover { border-color: #ef4444; box-shadow: 0 0 18px rgba(239,68,68,0.18); }
@@ -382,10 +507,10 @@
       0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.35); }
       50%      { box-shadow: 0 0 0 10px rgba(239,68,68,0); }
     }
-    .rec-status { font-size: 10px; color: var(--text-muted); }
+    .rec-status { font-size: 12px; color: var(--text-muted); }
 
     /* Waveform */
-    .waveform-editor { display: none; border-top: 1px solid var(--border); }
+    .waveform-editor { display: none; }
     .waveform-editor.visible { display: block; }
     .waveform-canvas-wrap {
       position: relative; cursor: crosshair; background: var(--surface-2); height: 120px; user-select: none;
@@ -393,7 +518,7 @@
     #waveform-canvas { display: block; width: 100%; height: 120px; }
     .waveform-region {
       position: absolute; top: 0; height: 100%; background: rgba(91,91,214,0.18);
-      border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); pointer-events: none;
+      pointer-events: none;
     }
     .waveform-handle {
       position: absolute; top: 0; width: 8px; height: 100%;
@@ -401,63 +526,62 @@
     }
     .waveform-handle::after {
       content: ''; position: absolute; left: 2px; top: 6px; bottom: 6px; width: 3px;
-      background: var(--accent); border-radius: 2px;
+      background: var(--accent); border-radius: 0;
     }
     .waveform-controls {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 14px; border-top: 1px solid var(--border); background: var(--surface);
+      padding: 8px 14px; background: var(--surface);
     }
-    .waveform-times { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .waveform-times { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .waveform-actions { display: flex; gap: 6px; }
     .btn-preview {
-      padding: 4px 12px; background: var(--surface-3); border: 1px solid var(--border-2);
-      border-radius: 4px; color: var(--text-muted); font-size: 10px; font-weight: 600;
+      padding: 5px 13px; background: var(--surface-3); border: none;
+      border-radius: 0; color: var(--text-muted); font-size: 12px; font-weight: 600;
       cursor: pointer; transition: all 0.1s;
     }
     .btn-preview:hover { color: var(--text); border-color: var(--border-3); }
     .btn-preview.playing { color: var(--accent); border-color: var(--accent); background: rgba(91,91,214,0.1); }
     .btn-reset-region {
-      padding: 4px 10px; background: transparent; border: 1px solid var(--border);
-      border-radius: 4px; color: var(--text-dim); font-size: 10px; cursor: pointer; transition: all 0.1s;
+      padding: 5px 11px; background: transparent; border: none;
+      border-radius: 0; color: var(--text-dim); font-size: 12px; cursor: pointer; transition: all 0.1s;
     }
     .btn-reset-region:hover { color: var(--text-muted); border-color: var(--border-2); }
 
     /* URL time range */
     .url-range {
       display: none; margin-top: 12px; padding: 12px 14px;
-      background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px;
+      background: var(--surface-2); border: none; border-radius: 0;
     }
     .url-range.visible { display: block; }
-    .url-range-label { font-size: 9px; color: var(--text-muted); letter-spacing: 0.08em; margin-bottom: 10px; }
+    .url-range-label { font-size: 11px; color: var(--text-muted); letter-spacing: 0.08em; margin-bottom: 10px; }
     .url-range-inputs { display: flex; align-items: center; gap: 10px; }
     .url-time-input {
-      width: 80px; background: var(--surface-3); border: 1px solid var(--border-2);
-      border-radius: 4px; padding: 6px 8px; color: var(--text); font-size: 11px;
+      width: 80px; background: var(--surface-3); border: none;
+      border-radius: 0; padding: 6px 8px; color: var(--text); font-size: 13px;
       outline: none; text-align: center; font-variant-numeric: tabular-nums; transition: border-color 0.12s;
     }
     .url-time-input:focus { border-color: var(--accent); }
-    .url-range-sep { color: var(--text-muted); font-size: 11px; }
-    .url-range-note { font-size: 9px; color: var(--text-dim); margin-top: 8px; }
+    .url-range-sep { color: var(--text-muted); font-size: 13px; }
+    .url-range-note { font-size: 11px; color: var(--text-dim); margin-top: 8px; }
 
     /* Overlay footer */
     .overlay-footer {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 18px; border-top: 1px solid var(--border);
-    }
+      padding: 12px 18px;     }
     .btn-danger {
-      padding: 6px 12px; background: transparent; border: 1px solid transparent;
-      border-radius: 5px; color: var(--text-dim); font-size: 10px; font-weight: 500;
+      padding: 7px 13px; background: transparent; border: none;
+      border-radius: 0; color: var(--text-dim); font-size: 12px; font-weight: 500;
       cursor: pointer; transition: all 0.12s;
     }
     .btn-danger:hover { color: var(--danger); border-color: var(--danger); background: rgba(220,38,38,0.06); }
     .btn-ghost {
-      padding: 6px 13px; background: transparent; border: 1px solid var(--border-2);
-      border-radius: 5px; color: var(--text-muted); font-size: 10px; cursor: pointer; transition: all 0.12s;
+      padding: 7px 14px; background: transparent; border: none;
+      border-radius: 0; color: var(--text-muted); font-size: 12px; cursor: pointer; transition: all 0.12s;
     }
     .btn-ghost:hover { border-color: var(--border-3); color: var(--text); }
     .btn-primary {
-      padding: 6px 14px; background: var(--accent); border: 1px solid var(--accent);
-      border-radius: 5px; color: #fff; font-size: 10px; font-weight: 600;
+      padding: 7px 15px; background: var(--accent); border: none;
+      border-radius: 0; color: #fff; font-size: 12px; font-weight: 600;
       cursor: pointer; transition: opacity 0.12s;
     }
     .btn-primary:hover { opacity: 0.88; }
@@ -465,7 +589,158 @@
     /* Scrollbars */
     ::-webkit-scrollbar { width: 4px; height: 4px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 2px; }
+    ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 0; }
+
+    /* ── Volca Bass ──────────────────────────────────────────────────── */
+    .voc-grid-step {
+      flex: 1; min-width: 40px; border-radius: 0; background: var(--surface-2);
+      border: none; cursor: pointer; position: relative;
+      flex-shrink: 0; overflow: hidden; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 1px; transition: border-color 0.1s;
+    }
+    .voc-grid-step:hover { border-color: var(--border-2); background: var(--surface-3); }
+    .voc-grid-step.vg-group { border-left-color: var(--border-2); }
+    .voc-grid-step.vg-filled { background: var(--acc-bg, rgba(245,158,11,0.08)); border-color: var(--acc-border, rgba(245,158,11,0.25)); }
+    .voc-grid-step.vg-filled.vg-playing { background: var(--acc, #f59e0b); }
+    .vg-note { font-size: 10px; font-weight: 700; color: #f59e0b; letter-spacing: 0.04em; }
+    .vg-slide { font-size: 9px; color: rgba(245,158,11,0.55); }
+    .volca-midi-badge {
+      display: inline-flex; align-items: center; padding: 1px 5px;
+      background: rgba(245,158,11,0.12); border: none;
+      border-radius: 0; font-size: 10px; color: #f59e0b; font-weight: 700; letter-spacing: 0.06em;
+    }
+    /* Volca overlay */
+    .volca-panel { width: 880px; }
+    .v-tab {
+      flex: 1; padding: 10px; text-align: center; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.1em; color: var(--text-muted); cursor: pointer;
+      transition: all 0.12s;
+    }
+    .v-tab.active { color: var(--text); }
+    .v-tab:hover:not(.active) { color: var(--text); }
+    .v-panels { height: 332px; }
+    .v-panel { display: none; height: 100%; overflow-y: auto; }
+    .v-panel.active { display: block; }
+    .voc-rec-bar {
+      display: flex; align-items: center; gap: 8px; padding: 12px 18px;
+      background: var(--surface);
+    }
+    .voc-rec-btn {
+      padding: 6px 14px; border: none; border-radius: 0;
+      background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.1em; cursor: pointer; transition: all 0.12s; font-family: inherit;
+    }
+    .voc-rec-btn:hover { color: var(--text); border-color: var(--border-3); }
+    .voc-rec-btn.active { border-color: #f59e0b; color: #f59e0b; background: rgba(245,158,11,0.1); }
+    .voc-rec-hint { margin-left: auto; font-size: 11px; color: var(--text-dim); font-style: italic; }
+    .voc-step-section { padding: 12px 18px 8px; }
+    .voc-step-row { display: flex; gap: 4px; margin-bottom: 4px; align-items: flex-end; }
+    .voc-step-unit {
+      flex: 1; min-width: 40px; display: flex; flex-direction: column;
+      border: none; border-radius: 0; overflow: hidden;
+      cursor: pointer; transition: border-color 0.1s;
+    }
+    .voc-step-unit:hover { border-color: var(--border-3); }
+    .voc-step-unit.has-note { border-color: var(--acc); }
+    .voc-step-unit.selected { outline: 2px solid var(--acc); outline-offset: 1px; }
+    .voc-step-unit.punch-range { box-shadow: inset 0 2px 0 #ef4444; }
+    .voc-step-unit.punch-marking { cursor: crosshair; }
+    .voc-rec-btn.punch-active { border-color: #ef4444; color: #ef4444; background: rgba(239,68,68,0.1); }
+    .voc-rec-btn.punch-marking { border-color: #ef4444; color: #ef4444; animation: recpulse 1.1s ease-in-out infinite; }
+    .voc-vel-fill { width: 100%; flex-shrink: 0; height: 0; cursor: ns-resize; transition: background 0.1s; }
+    .voc-step-cell {
+      height: 64px; flex-shrink: 0; background: var(--surface-2); position: relative;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 5px 3px 4px; transition: background 0.1s; user-select: none;
+    }
+    .voc-step-cell.has-note { background: var(--surface-3); cursor: grab; }
+    .voc-step-cell.has-note:active { cursor: grabbing; }
+    .voc-step-note { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+    .voc-slide-dot {
+      font-size: 13px; cursor: pointer; line-height: 1; padding: 0 3px; border-radius: 0;
+      transition: background 0.1s;
+    }
+    .voc-slide-dot:hover { background: rgba(245,158,11,0.15); }
+    .voc-step-key { font-size: 9px; color: var(--text-dim); font-weight: 700; letter-spacing: 0.06em; }
+    /* Virtual keyboard */
+    .voc-kb-section { padding: 12px 18px 16px; }
+    .voc-kb { position: relative; height: 70px; user-select: none; }
+    .voc-kb-whites { display: flex; height: 100%; position: relative; }
+    .voc-wkey {
+      flex: 1; height: 100%; border: 1px solid #3a3a3a; border-top: none;
+      border-radius: 0; background: #d4d6d8; cursor: pointer;
+      position: relative; transition: background 0.07s; margin-right: -1px; z-index: 1;
+    }
+    .voc-wkey:last-child { margin-right: 0; }
+    .voc-wkey:hover { background: #bcbec2; }
+    .voc-wkey.pressed { background: #a4a6aa; }
+    .voc-wkey-lbl {
+      position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+      font-size: 9px; color: #666; white-space: nowrap; pointer-events: none;
+    }
+    .voc-kb-blacks { position: absolute; top: 0; left: 0; width: 100%; height: 55%; pointer-events: none; }
+    .voc-bkey {
+      position: absolute; width: calc(100% / 15 * 0.6); height: 100%;
+      background: #1c1c1c; border: none; border-top: none;
+      border-radius: 0; cursor: pointer; pointer-events: all;
+      transition: background 0.07s; z-index: 2;
+    }
+    .voc-bkey:hover { background: #2e2e2e; }
+    .voc-bkey.pressed { background: #3c3c3c; }
+    .voc-kb-ctrl { display: flex; align-items: center; gap: 10px; margin-top: 8px; justify-content: center; }
+    .voc-kb-btn {
+      padding: 4px 11px; border: none; border-radius: 0;
+      background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 700;
+      cursor: pointer; transition: all 0.1s; font-family: inherit;
+    }
+    .voc-kb-btn:hover { color: var(--text); border-color: var(--border-3); }
+    .voc-oct-lbl { font-size: 11px; color: var(--text-dim); min-width: 56px; text-align: center; }
+    /* Synth params */
+    .voc-synth-section { padding: 14px 18px; }
+    .voc-param-group { margin-bottom: 14px; }
+    .voc-group-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-muted);
+      margin-bottom: 8px; text-transform: uppercase; padding-bottom: 5px;     }
+    .voc-param-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 10px; }
+    .voc-param { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+    .voc-param-name { font-size: 10px; color: var(--text-dim); letter-spacing: 0.06em; text-transform: uppercase; }
+    .voc-slider {
+      -webkit-appearance: none; width: 100%; height: 4px;
+      background: var(--surface-3); border-radius: 0; cursor: pointer; outline: none;
+    }
+    .voc-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: #f59e0b; cursor: pointer;
+    }
+    .voc-param-val { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    /* MIDI tab */
+    .voc-midi-section { padding: 16px 18px; }
+    .voc-midi-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .voc-midi-lbl { font-size: 11px; color: var(--text-muted); letter-spacing: 0.08em; min-width: 90px; padding-top: 3px; }
+    .voc-ch-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+    .voc-ch-pill {
+      padding: 5px 10px; border: none; border-radius: 0;
+      background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: all 0.12s;
+    }
+    .voc-ch-pill.active { border-color: #f59e0b; color: #f59e0b; background: rgba(245,158,11,0.08); }
+    .voc-ch-pill:hover:not(.active) { border-color: var(--border-3); color: var(--text); }
+
+    /* 0-Coast: teal accent overrides when overlay is in coast-mode */
+    .volca-panel.coast-mode .voc-slider::-webkit-slider-thumb { background: #06aed4; }
+    .volca-panel.coast-mode .voc-rec-btn.active { border-color:#06aed4; color:#06aed4; background:rgba(6,174,212,0.1); }
+    .volca-panel.coast-mode .voc-ch-pill.active { border-color:#06aed4; color:#06aed4; background:rgba(6,174,212,0.08); }
+
+    /* Global press/click feedback — one shared treatment for every clickable
+       control instead of hand-tuning each, so pressing anything reads
+       consistently regardless of that element's own colors. */
+    .scene-btn:active, .track-action-btn:active, .btn-danger:active, .btn-ghost:active, .btn-primary:active,
+    .voc-rec-btn:active, .voc-kb-btn:active, .icon-btn:active, .t-btn:active,
+    .pill:active, .loop-pill:active, .clk-pill:active, .voc-ch-pill:active,
+    .o-tab:active, .v-tab:active, .toggle-switch:active, .knob:active, .overlay-close:active {
+      filter: brightness(0.8);
+      transform: scale(0.97);
+    }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
 </head>
@@ -474,7 +749,10 @@
 <!-- ── Header ──────────────────────────────────────────────────────────── -->
 <header class="header">
   <div class="header-section">
-    <div class="logo">PPPLAYER</div>
+    <div class="logo-wrap">
+      <div class="logo">PPPLAYER</div>
+      <span class="app-version" id="app-version" title="App version">v2.0</span>
+    </div>
   </div>
 
   <div class="header-section">
@@ -488,18 +766,41 @@
     </div>
   </div>
 
-  <div class="header-section right">
-    <button class="t-btn" id="btn-rec" title="Record">
-      <svg width="9" height="9" viewBox="0 0 9 9"><circle cx="4.5" cy="4.5" r="3.5" fill="currentColor"/></svg>
+  <div class="header-section">
+    <div class="click-wrap">
+      <div class="toggle-switch" data-fx="click" title="Metronome click on/off"></div>
+      <span class="click-lbl">CLICK</span>
+      <input type="range" class="click-vol-slider" id="click-vol" min="0" max="100" value="60" title="Click volume">
+    </div>
+  </div>
+
+  <div class="header-section">
+    <div class="scene-wrap">
+      <span class="scene-lbl">SCENE</span>
+      <span class="scene-name" id="scene-name">untitled</span>
+      <button class="scene-btn scene-save" id="btn-scene-save" title="Save scene (Cmd+S) · Right-click = Save As">SAVE</button>
+      <button class="scene-btn" id="btn-scene-load" title="Load scene">LOAD</button>
+    </div>
+  </div>
+
+  <div class="header-section">
+    <button class="scene-btn scene-btn-icon" id="btn-undo" title="Undo (Cmd+Z)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
     </button>
+    <button class="scene-btn scene-btn-icon" id="btn-redo" title="Redo (Cmd+Shift+Z)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+  </div>
+
+  <div class="header-section right">
     <button class="t-btn" id="btn-stop" title="Stop">
-      <svg width="9" height="9" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1" fill="currentColor"/></svg>
+      <svg width="13" height="13" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1" fill="currentColor"/></svg>
     </button>
     <button class="t-btn" id="btn-pause" title="Pause [Space]">
-      <svg width="9" height="9" viewBox="0 0 9 9"><rect x="1" y="0.5" width="2.5" height="8" rx="0.5" fill="currentColor"/><rect x="5.5" y="0.5" width="2.5" height="8" rx="0.5" fill="currentColor"/></svg>
+      <svg width="13" height="13" viewBox="0 0 9 9"><rect x="1" y="0.5" width="2.5" height="8" rx="0.5" fill="currentColor"/><rect x="5.5" y="0.5" width="2.5" height="8" rx="0.5" fill="currentColor"/></svg>
     </button>
     <button class="t-btn" id="btn-play" title="Play [Space]">
-      <svg width="9" height="9" viewBox="0 0 9 9"><polygon points="1.5,0.5 8.5,4.5 1.5,8.5" fill="currentColor"/></svg>
+      <svg width="13" height="13" viewBox="0 0 9 9"><polygon points="1.5,0.5 8.5,4.5 1.5,8.5" fill="currentColor"/></svg>
     </button>
   </div>
 </header>
@@ -531,6 +832,8 @@
     <div class="zone-header">
       <span class="zone-label seq">SEQUENCE</span>
       <button class="track-action-btn add" id="btn-add-seq-track">+ Add track</button>
+      <button class="track-action-btn add" id="btn-add-volca-track" style="color:#f59e0b;border-color:rgba(245,158,11,0.35)">+ VOLCA</button>
+      <button class="track-action-btn add" id="btn-add-coast-track" style="color:#06aed4;border-color:rgba(6,174,212,0.35)">+ 0-COAST</button>
       <button class="track-action-btn remove" id="btn-remove-seq-track">− Remove</button>
       <button class="track-action-btn clear-grid" id="btn-clear-grid">✕ Clear grid</button>
     </div>
@@ -593,7 +896,28 @@
       <div class="toggle-switch" id="midi-toggle" title="MIDI Master clock on/off"></div>
       <span class="fx-name">MIDI OUT</span>
       <select id="midi-out-select" class="midi-select"><option value="">— no device —</option></select>
+      <span class="fx-name">MIDI IN</span>
+      <select id="midi-in-select" class="midi-select"><option value="">— no device —</option></select>
+      <span class="fx-name" style="margin-left:10px;">EXT SYNC</span>
+      <div class="toggle-switch" id="ext-clock-toggle" title="Follow incoming MIDI clock (e.g. from an OP-Z) instead of setting BPM manually"></div>
+      <div id="ext-clock-dot" title="Lit when external clock pulses are being received"></div>
+      <span class="fx-name" style="margin-left:10px;">DEBUG</span>
+      <div class="toggle-switch" id="debug-toggle" title="Show live latency monitor (Cmd+Shift+D)"></div>
     </div>
+  </div>
+</div>
+
+<!-- ── Latency Debug HUD ──────────────────────────────────────────────── -->
+<div id="debug-hud"></div>
+
+<!-- ── Debug log export modal ─────────────────────────────────────────── -->
+<div id="debug-export-bg">
+  <div class="debug-export-panel">
+    <div class="debug-export-top">
+      <span>DEBUG LOG — text is pre-selected, press Cmd/Ctrl+C to copy</span>
+      <button class="overlay-close" id="debug-export-close">✕</button>
+    </div>
+    <textarea id="debug-export-text" readonly spellcheck="false"></textarea>
   </div>
 </div>
 
@@ -683,6 +1007,78 @@
   </div>
 </div>
 
+<!-- ── Volca Bass Overlay ──────────────────────────────────────────────── -->
+<div class="overlay-bg" id="volca-ov-bg">
+  <div class="overlay-panel volca-panel">
+    <div class="overlay-top">
+      <div class="overlay-track-indicator">
+        <div class="overlay-color-dot" style="background:#f59e0b"></div>
+        <span class="overlay-title" id="vov-track-name">VOLCA BASS</span>
+        <span class="overlay-step">· MIDI BASS CONTROLLER</span>
+      </div>
+      <div class="overlay-close" id="vov-close">✕</div>
+    </div>
+    <div class="overlay-tabs">
+      <div class="v-tab active" data-vtab="vseq">SEQUENCE</div>
+      <div class="v-tab" data-vtab="vsynth">SYNTH</div>
+      <div class="v-tab" data-vtab="vmidi">MIDI</div>
+    </div>
+    <!-- Fixed-height wrapper: sized to the tallest tab (SYNTH) so switching
+         tabs never resizes the overlay; a shorter tab just top-aligns
+         within the same space, a future taller one scrolls instead. -->
+    <div class="v-panels">
+      <!-- SEQUENCE panel -->
+      <div id="vpanel-vseq" class="v-panel active">
+        <div class="voc-rec-bar">
+          <button class="voc-rec-btn active" id="voc-btn-step">STEP REC</button>
+          <button class="voc-rec-btn" id="voc-btn-live">LIVE REC</button>
+          <button class="voc-rec-btn" id="voc-btn-punch" title="Restrict live overdub to a step range">PUNCH</button>
+          <span class="voc-rec-hint" id="voc-rec-hint">Select a step, then play a note below</span>
+        </div>
+        <div class="voc-step-section">
+          <div class="voc-step-row" id="voc-row-0"></div>
+          <div class="voc-step-row" id="voc-row-1"></div>
+        </div>
+        <div class="voc-kb-section">
+          <div class="voc-kb" id="voc-kb">
+            <div class="voc-kb-whites" id="voc-kb-whites"></div>
+            <div class="voc-kb-blacks" id="voc-kb-blacks"></div>
+          </div>
+          <div class="voc-kb-ctrl">
+            <button class="voc-kb-btn" id="voc-oct-dn">− OCT</button>
+            <span class="voc-oct-lbl" id="voc-oct-lbl">C2–C4</span>
+            <button class="voc-kb-btn" id="voc-oct-up">+ OCT</button>
+          </div>
+        </div>
+      </div>
+      <!-- SYNTH panel -->
+      <div id="vpanel-vsynth" class="v-panel">
+        <div class="voc-synth-section" id="voc-synth-inner"></div>
+      </div>
+      <!-- MIDI panel -->
+      <div id="vpanel-vmidi" class="v-panel">
+        <div class="voc-midi-section" id="voc-midi-inner"></div>
+      </div>
+    </div>
+    <div class="overlay-footer">
+      <button class="btn-danger" id="vov-reset-seq" title="Clear every step in this track's sequence">Reset sequence</button>
+      <button class="btn-ghost" id="vov-close-btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Photo Reference Overlay -->
+<div id="photo-ov-bg">
+  <div class="photo-ov-wrap" id="photo-ov-wrap">
+    <img class="photo-ov-img" id="photo-ov-img" src="" alt="Reference photo">
+    <div class="photo-ov-meta">
+      <span class="photo-ov-name" id="photo-ov-name"></span>
+      <button class="photo-ov-remove" id="photo-ov-remove">✕ Remove photo</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="photo-input" accept="image/*" style="display:none">
+<input type="file" id="midi-file-input" accept=".mid,.midi" style="display:none">
 <input type="file" id="file-input" accept="audio/*" style="display:none"/>
 
 <script>
@@ -732,17 +1128,118 @@ const state = {
   },
   fx: {
     reverb: { on:false, room:0.4, wet:0.3 },
-    delay:  { on:false, time:0.25, feedback:0.35, wet:0.25 }
+    delay:  { on:false, time:0.25, feedback:0.35, wet:0.25 },
+    click:  { on:false, vol:0.6 }
   }
 };
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UNDO / REDO
+   Covers sequencer content: step edits (Volca/0-Coast + live overdub),
+   track add/remove, clock-div changes, clear-grid, MIDI import, track copy.
+   Audio-block uploads/recordings/URL edits aren't tracked yet.
+═══════════════════════════════════════════════════════════════════════ */
+const HISTORY_LIMIT = 60;
+let history = [];
+let historyIndex = -1;
+
+function cloneTracks(tracks) {
+  return tracks.map(t => ({ ...t, params: t.params ? { ...t.params } : undefined }));
+}
+function cloneBlocks(blocks) {
+  const out = {};
+  Object.entries(blocks).forEach(([ti, stepsObj]) => {
+    const outSteps = {};
+    Object.entries(stepsObj).forEach(([step, bl]) => { outSteps[step] = { ...bl }; });
+    out[ti] = outSteps;
+  });
+  return out;
+}
+function snapshotHistory() {
+  return {
+    seqTracks: cloneTracks(state.seqTracks),
+    plTracks:  cloneTracks(state.plTracks),
+    seqBlocks: cloneBlocks(state.seqBlocks),
+    plBlocks:  cloneBlocks(state.plBlocks),
+  };
+}
+function commitHistory() {
+  history = history.slice(0, historyIndex + 1);
+  history.push(snapshotHistory());
+  if (history.length > HISTORY_LIMIT) history.shift();
+  historyIndex = history.length - 1;
+  updateUndoRedoButtons();
+}
+function applyHistorySnapshot(snap) {
+  state.seqTracks = cloneTracks(snap.seqTracks);
+  state.plTracks  = cloneTracks(snap.plTracks);
+  state.seqBlocks = cloneBlocks(snap.seqBlocks);
+  state.plBlocks  = cloneBlocks(snap.plBlocks);
+  render();
+  if (volcaOpenTi !== null) { renderVolcaStepGrid(); renderVolcaSynth(); renderVolcaMidi(); }
+  updateUndoRedoButtons();
+}
+function performUndo() {
+  if (historyIndex <= 0) return;
+  historyIndex--;
+  applyHistorySnapshot(history[historyIndex]);
+}
+function performRedo() {
+  if (historyIndex >= history.length - 1) return;
+  historyIndex++;
+  applyHistorySnapshot(history[historyIndex]);
+}
+function updateUndoRedoButtons() {
+  const undoBtn = document.getElementById('btn-undo');
+  const redoBtn = document.getElementById('btn-redo');
+  if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+  if (redoBtn) redoBtn.disabled = historyIndex >= history.length - 1;
+}
 
 /* ═══════════════════════════════════════════════════════════════════════
    AUDIO ENGINE
 ═══════════════════════════════════════════════════════════════════════ */
 let audioReady = false, reverbFX = null, delayFX = null, masterOut = null;
-let midiAccess=null, midiOut=null, midiClockLoop=null, midiEnabled=false, audioPerfOffset=0;
+let clickSynth = null, clickGain = null, clickLoop = null, clickBeatCount = 0;
+let midiAccess=null, midiOut=null, midiIn=null, midiClockLoop=null, midiEnabled=false, audioPerfOffset=0;
+let liveArmedTi = null;
+let followExternalClock = false;
+let copySourceTi = null;
+
+// ── Track-to-track sequence copy ────────────────────────────────────────
+function isMidiTrackType(tr) { return tr.type === 'volca-bass' || tr.type === '0coast'; }
+
+function pasteTrackSequence(fromTi, toTi) {
+  const src = state.seqTracks[fromTi];
+  const dst = state.seqTracks[toTi];
+  if (!src || !dst) return;
+  const srcIsMidi = isMidiTrackType(src);
+  const dstIsMidi = isMidiTrackType(dst);
+  if (srcIsMidi !== dstIsMidi) {
+    alert("Can't copy between a MIDI track and an audio track.");
+    return;
+  }
+  const srcBlocks = state.seqBlocks[fromTi] || {};
+  const newBlocks = {};
+  if (srcIsMidi) {
+    const srcIsCoast = src.type === '0coast';
+    const dstIsCoast = dst.type === '0coast';
+    const srcSlideKey = srcIsCoast ? 'portamento' : 'slide';
+    const dstSlideKey = dstIsCoast ? 'portamento' : 'slide';
+    const dstBlockType = dstIsCoast ? 'coast-note' : 'volca-note';
+    Object.entries(srcBlocks).forEach(([step, bl]) => {
+      newBlocks[step] = { type: dstBlockType, note: bl.note, velocity: bl.velocity, [dstSlideKey]: bl[srcSlideKey] || false };
+    });
+  } else {
+    Object.entries(srcBlocks).forEach(([step, bl]) => { newBlocks[step] = { ...bl }; });
+  }
+  state.seqBlocks[toTi] = newBlocks;
+  render();
+  if (volcaOpenTi === toTi) renderVolcaStepGrid();
+  commitHistory();
+}
 const trackGains = {};
-let sequence = null, loopPassCount = 0;
+let sequence = null, loopPassCount = 0, seqTickCounter = 0;
 
 function genKick(ctx) {
   const sr=ctx.sampleRate,len=sr*0.55,buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
@@ -783,6 +1280,7 @@ async function ensureAudio() {
 function ensureTrackGain(ti) {
   if (trackGains[ti]) return;
   const tr = state.seqTracks[ti];
+  if (tr && (tr.type === 'volca-bass' || tr.type === '0coast')) return;
   const g  = new Tone.Gain(tr.muted ? 0 : tr.vol/100);
   g.connect(masterOut); g.connect(reverbFX); g.connect(delayFX);
   trackGains[ti] = g;
@@ -805,20 +1303,64 @@ function applyFX() {
 /* ═══════════════════════════════════════════════════════════════════════
    SEQUENCER
 ═══════════════════════════════════════════════════════════════════════ */
+// Actions queued here apply at the top of the next loop pass instead of
+// instantly — used for anything that would otherwise glitch/restart the
+// sequencer mid-phrase (changing step count, switching which variant of an
+// instrument is active). If the transport isn't running there's no "next
+// loop" to wait for, so callers should apply their change immediately instead.
+let pendingLoopBoundaryActions = [];
+function queueAtLoopBoundary(fn) {
+  pendingLoopBoundaryActions.push(fn);
+}
+
+// Tracks currently queued to become the active variant of their instrument
+// type at the next loop boundary — used only to drive the "queued" pulse on
+// the M button while waiting.
+let pendingActivations = new Set();
+
+// Multiple tracks of the same instrument type (e.g. two "VOLCA BASS" tracks)
+// are mutually exclusive: only one plays at a time. Unmuting one here mutes
+// every other track of that same type, applied at the next loop boundary
+// while playing so the switch lands cleanly at the top of a pass instead of
+// mid-phrase.
+function activateInstrumentVariant(ti) {
+  const tr = state.seqTracks[ti];
+  const apply = () => {
+    state.seqTracks.forEach((t,i) => {
+      if (t.type === tr.type) { t.muted = (i !== ti); updateTrackGain(i); }
+    });
+    pendingActivations.delete(ti);
+    render();
+  };
+  if (state.playing) {
+    pendingActivations.add(ti);
+    render();
+    queueAtLoopBoundary(apply);
+  } else {
+    apply();
+  }
+}
+
 function startSequencer() {
   loopPassCount = 0;
+  seqTickCounter = 0;
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   Tone.Transport.cancel();
   Tone.Transport.bpm.value = state.bpm;
   const steps = Array.from({length:state.steps},(_,i)=>i);
   sequence = new Tone.Sequence((time,step) => {
     const delay = Math.max(0,(time-Tone.context.rawContext.currentTime)*1000);
-    setTimeout(()=>{ state.playhead=step; renderSeqZone(); }, delay);
-    playStep(time,step);
+    setTimeout(()=>{ state.playhead=step; updatePlayheadCells(); updateVolcaOverlayPlayhead(); }, delay);
+    playStep(time,step,seqTickCounter++);
     if (step===state.steps-1) {
       loopPassCount++;
       const limit = state.loop==='1'?1:(state.loop==='n'?state.loopN:Infinity);
       if (loopPassCount>=limit) Tone.Transport.scheduleOnce(()=>finishPlayback(),'+16n');
+      if (pendingLoopBoundaryActions.length) {
+        const actions = pendingLoopBoundaryActions.slice();
+        pendingLoopBoundaryActions = [];
+        Tone.Transport.scheduleOnce(() => { actions.forEach(fn => fn()); },'+16n');
+      }
     }
   }, steps, '16n');
   sequence.loop = true;
@@ -826,14 +1368,89 @@ function startSequencer() {
   Tone.Transport.start('+0.05');
 }
 
-function playStep(time,step) {
+function playMidiNote(track, block, time, ti) {
+  const stepMs = (60000 / state.bpm) / 4;
+  const scheduleFlash = () => {
+    if (ti === undefined) return;
+    const delayMs = Math.max(0, (time - Tone.context.rawContext.currentTime) * 1000);
+    setTimeout(() => flashActivity(ti), delayMs);
+  };
+  if (track.type === 'volca-bass') {
+    if (block.type !== 'volca-note' || block.note == null) return;
+    const out = getVolcaOutput(track.midiOutputId);
+    if (!out) { if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note }); return; }
+    const ch = ((track.midiChannel||1) - 1) & 0xF;
+    const vel = block.velocity ?? 100;
+    const perfTime = Math.max(0, time * 1000 + audioPerfOffset);
+    out.send([0x90 | ch, block.note, vel], perfTime);
+    if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note, ch, out });
+    scheduleFlash();
+    if (!block.slide) {
+      const gateMs = stepMs * 0.1 + ((track.params.gateTime ?? 64) / 127) * stepMs * 0.85;
+      out.send([0x80 | ch, block.note, 0], perfTime + gateMs);
+    }
+    return;
+  }
+  if (track.type === '0coast') {
+    if (block.type !== 'coast-note' || block.note == null) return;
+    const out = getVolcaOutput(track.midiOutputId);
+    if (!out) { if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note }); return; }
+    const ch = ((track.midiChannel||1) - 1) & 0xF;
+    const vel = block.velocity ?? 100;
+    const perfTime = Math.max(0, time * 1000 + audioPerfOffset);
+    if (block.portamento) {
+      out.send([0xB0 | ch, 65, track.params.portamentoOn ?? 64], perfTime);
+      out.send([0xB0 | ch, 5,  track.params.portamentoTime ?? 64], perfTime);
+    } else {
+      out.send([0xB0 | ch, 65, 0], perfTime);
+    }
+    out.send([0x90 | ch, block.note, vel], perfTime);
+    if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note, ch, out });
+    scheduleFlash();
+    if (!block.portamento) {
+      out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88);
+    }
+  }
+}
+
+function playStep(time,step,tick) {
   const anySolo = state.seqTracks.some(t=>t.solo);
   const ctx = Tone.context.rawContext;
+  const stepSec = 60 / (state.bpm * 4);
   state.seqTracks.forEach((track,ti) => {
     if (track.muted) return;
     if (anySolo && !track.solo) return;
+
+    if (track.type === 'volca-bass' || track.type === '0coast') {
+      const div = track.clockDiv || 'x1';
+      const blocks = state.seqBlocks[ti] || {};
+      if (div === 'x4') {
+        if (tick % 4 !== 0) return;
+        const s = Math.floor(tick / 4) % state.steps;
+        if (blocks[s]) playMidiNote(track, blocks[s], time, ti);
+      } else if (div === 'x2') {
+        if (tick % 2 !== 0) return;
+        const s = Math.floor(tick / 2) % state.steps;
+        if (blocks[s]) playMidiNote(track, blocks[s], time, ti);
+      } else if (div === '2x') {
+        for (let i = 0; i < 2; i++) {
+          const s = (step * 2 + i) % state.steps;
+          if (blocks[s]) playMidiNote(track, blocks[s], time + stepSec * i * 0.5, ti);
+        }
+      } else if (div === '4x') {
+        for (let i = 0; i < 4; i++) {
+          const s = (step * 4 + i) % state.steps;
+          if (blocks[s]) playMidiNote(track, blocks[s], time + stepSec * i * 0.25, ti);
+        }
+      } else {
+        if (blocks[step]) playMidiNote(track, blocks[step], time, ti);
+      }
+      return;
+    }
+
     const block = (state.seqBlocks[ti]||{})[step];
-    if (!block||!block.audioBuffer) return;
+    if (!block) return;
+    if (!block.audioBuffer) return;
     ensureTrackGain(ti);
     const src = ctx.createBufferSource();
     src.buffer = block.audioBuffer;
@@ -846,6 +1463,7 @@ function playStep(time,step) {
 }
 
 function finishPlayback() {
+  stopTrackClocks();
   Tone.Transport.stop();
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   stopAllRunners();
@@ -866,7 +1484,12 @@ async function initMIDI() {
   try {
     midiAccess = await navigator.requestMIDIAccess();
     populateMIDIOutputs();
-    midiAccess.onstatechange = populateMIDIOutputs;
+    populateMIDIInputs();
+    midiAccess.onstatechange = (e) => {
+      populateMIDIOutputs();
+      populateMIDIInputs();
+      if (debugMonitorOn && e.port) debugLogLine(`[PORT] ${e.port.type} "${e.port.name}" → ${e.port.state} (${e.port.connection})`);
+    };
     return true;
   } catch(e) { alert('MIDI access denied.'); return false; }
 }
@@ -882,6 +1505,274 @@ function populateMIDIOutputs() {
     sel.appendChild(opt);
   }
   midiOut = prev ? (midiAccess.outputs.get(prev) || null) : null;
+}
+
+function populateMIDIInputs() {
+  const sel = document.getElementById('midi-in-select');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— no device —</option>';
+  for (const [id, input] of midiAccess.inputs) {
+    const opt = document.createElement('option');
+    opt.value = id; opt.textContent = input.name;
+    if (id === prev) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  if (midiIn) midiIn.onmidimessage = null;
+  midiIn = prev ? (midiAccess.inputs.get(prev) || null) : null;
+  if (midiIn) midiIn.onmidimessage = handleMidiInMessage;
+}
+
+// ── External MIDI clock follow (e.g. an OP-Z as tempo master) ─────────────
+// ported from MIDI Tape Recorder's MidiClockTempoTracker: smooth BPM from
+// 24-ppqn clock pulses, drop back to "not synced" after a timeout.
+const MIDI_CLOCK_PPQ         = 24;
+const MIDI_CLOCK_MIN_BPM     = 20;
+const MIDI_CLOCK_MAX_BPM     = 400;
+const MIDI_CLOCK_SMOOTHING   = 0.8;
+const MIDI_CLOCK_TIMEOUT_MS  = 500;
+let clockTracker = { lastPulseMs: null, smoothedBpm: 0, active: false, staleTimer: null };
+
+function handleClockPulse(timeStampMs) {
+  if (clockTracker.lastPulseMs !== null && timeStampMs > clockTracker.lastPulseMs) {
+    const dtSec = (timeStampMs - clockTracker.lastPulseMs) / 1000;
+    const bpm = 60 / (dtSec * MIDI_CLOCK_PPQ);
+    if (bpm >= MIDI_CLOCK_MIN_BPM && bpm <= MIDI_CLOCK_MAX_BPM) {
+      clockTracker.smoothedBpm = clockTracker.smoothedBpm <= 0
+        ? bpm
+        : clockTracker.smoothedBpm * MIDI_CLOCK_SMOOTHING + bpm * (1 - MIDI_CLOCK_SMOOTHING);
+      setBPM(Math.round(clockTracker.smoothedBpm));
+    }
+  }
+  clockTracker.lastPulseMs = timeStampMs;
+  if (!clockTracker.active) {
+    clockTracker.active = true;
+    document.getElementById('ext-clock-dot').classList.add('active');
+  }
+  clearTimeout(clockTracker.staleTimer);
+  clockTracker.staleTimer = setTimeout(() => {
+    clockTracker.active = false;
+    clockTracker.lastPulseMs = null;
+    clockTracker.smoothedBpm = 0;
+    document.getElementById('ext-clock-dot').classList.remove('active');
+  }, MIDI_CLOCK_TIMEOUT_MS);
+}
+
+// ── Live overdub: capture notes from an external MIDI IN device ───────────
+function handleMidiInMessage(e) {
+  if (e.data[0] === 0xF8) {
+    if (followExternalClock) handleClockPulse(e.timeStamp);
+    return;
+  }
+  if (liveArmedTi === null) return;
+  const tr = state.seqTracks[liveArmedTi];
+  if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
+  const [status, d1, d2] = e.data;
+  const cmd = status & 0xF0;
+  const out = getVolcaOutput(tr.midiOutputId);
+  const ch  = ((tr.midiChannel || 1) - 1) & 0xF;
+  if (cmd === 0x90 && d2 > 0) {
+    if (out) out.send([0x90 | ch, d1, d2]);
+    const echoMs = performance.now() - e.timeStamp;
+    debugRecord('echoLatency', echoMs);
+    debugLogEvent(`note ${d1} in→out`, echoMs);
+    flashActivity(liveArmedTi);
+    captureLiveNote(liveArmedTi, d1, d2);
+  } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+    if (out) out.send([0x80 | ch, d1, 0]);
+  }
+}
+
+// ── Latency Debug Monitor ───────────────────────────────────────────────
+// For live hardware testing: tracks how long it takes from an incoming MIDI
+// message being received to the outgoing echo/send, and how long the step
+// grid re-render takes (the main suspect for any felt lag during live overdub).
+let debugMonitorOn = false;
+const debugStats = {
+  echoLatency: { last: null, max: 0, avg: 0, count: 0 },
+  renderTime:  { last: null, max: 0, avg: 0, count: 0 },
+};
+const debugLog = [];
+const DEBUG_LOG_LIMIT = 500;
+let debugSessionStartMs = null; // set on play-start, so log lines can show +Xms since play began
+
+function debugRecord(bucket, ms) {
+  const s = debugStats[bucket];
+  s.last = ms;
+  s.max = Math.max(s.max, ms);
+  s.count++;
+  s.avg = s.avg + (ms - s.avg) / s.count;
+  if (debugMonitorOn) renderDebugHUD();
+}
+function debugLogEvent(label, ms) {
+  debugLogLine(`${label}: ${ms.toFixed(1)}ms`);
+}
+// generic structured log line for any MIDI send/receive/lifecycle event, so a
+// "no sound" or "weird for a couple seconds" report can be diagnosed from the
+// actual event trace instead of guessing.
+function debugLogLine(text) {
+  debugLog.push({ t: performance.now(), text });
+  if (debugLog.length > DEBUG_LOG_LIMIT) debugLog.shift();
+  if (debugMonitorOn) renderDebugHUD();
+}
+function debugLogMidi(tag, { note, ch, out, cc, val } = {}) {
+  const sincePlay = debugSessionStartMs !== null ? ` +${(performance.now() - debugSessionStartMs).toFixed(0)}ms` : '';
+  const outDesc = out ? (out.name || out.id || 'device') : 'NO OUTPUT (send skipped)';
+  let msg = `[${tag}]${sincePlay} → ${outDesc}`;
+  if (note !== undefined) msg += ` note=${note} ch=${(ch ?? 0) + 1}`;
+  if (cc !== undefined) msg += ` cc=${cc} val=${val}`;
+  debugLogLine(msg);
+}
+function debugFmt(s, warnMs, badMs) {
+  if (s.last === null) return '<span class="val">—</span>';
+  const cls = s.last >= badMs ? 'val bad' : s.last >= warnMs ? 'val warn' : 'val';
+  return `<span class="${cls}">${s.last.toFixed(1)}ms</span> <span style="color:var(--text-dim)">max ${s.max.toFixed(1)} · avg ${s.avg.toFixed(1)}</span>`;
+}
+function renderDebugHUD() {
+  const el = document.getElementById('debug-hud');
+  if (!el || !debugMonitorOn) return;
+  el.innerHTML = `
+    <div class="debug-hud-title"><span>LATENCY MONITOR</span><span>${state.playing ? '● live' : 'stopped'}</span></div>
+    <div class="debug-hud-row"><span>MIDI IN → echo OUT</span>${debugFmt(debugStats.echoLatency, 8, 20)}</div>
+    <div class="debug-hud-row"><span>Grid render</span>${debugFmt(debugStats.renderTime, 8, 20)}</div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin:6px 0 2px;">
+      <span style="color:var(--text-dim);font-size:8px;align-self:center;margin-right:auto;">${debugLog.length} event${debugLog.length===1?'':'s'}</span>
+      <button class="debug-hud-copy-btn" id="debug-clear-btn" title="Clear the log — do this right before reproducing a specific issue so the export stays focused">Clear</button>
+      <button class="debug-hud-copy-btn" id="debug-copy-btn">⧉ Copy log</button>
+    </div>
+    <div class="debug-hud-log">${debugLog.slice().reverse().map(e => `<div>${e.text}</div>`).join('') || '<div>no events yet — play a note</div>'}</div>
+  `;
+}
+function buildDebugReportText() {
+  const fmtNum = v => v === null ? '—' : v.toFixed(1);
+  const lines = [
+    'PPPlayer Latency/Debug Report',
+    'Generated: ' + new Date().toISOString(),
+    '',
+    `MIDI IN -> echo OUT: last ${fmtNum(debugStats.echoLatency.last)}ms, max ${debugStats.echoLatency.max.toFixed(1)}ms, avg ${debugStats.echoLatency.avg.toFixed(1)}ms`,
+    `Grid render: last ${fmtNum(debugStats.renderTime.last)}ms, max ${debugStats.renderTime.max.toFixed(1)}ms, avg ${debugStats.renderTime.avg.toFixed(1)}ms`,
+    '',
+    'Event log (oldest -> newest):',
+  ];
+  if (debugLog.length === 0) {
+    lines.push('(empty — no events captured yet)');
+  } else {
+    const t0 = debugLog[0].t;
+    debugLog.forEach(e => lines.push(`[+${(e.t - t0).toFixed(0)}ms] ${e.text}`));
+  }
+  return lines.join('\n');
+}
+// Opens a modal with the full report in a selected, readonly textarea. This
+// is the reliable path — navigator.clipboard.writeText() silently fails in
+// some browser/permission configurations, and a manual select-all against the
+// HUD grabs surrounding UI chrome along with the log. Cmd/Ctrl+C against a
+// pre-selected textarea always works.
+function openDebugExport() {
+  const text = buildDebugReportText();
+  const ta = document.getElementById('debug-export-text');
+  ta.value = text;
+  document.getElementById('debug-export-bg').classList.add('open');
+  // focus/select deferred a frame: calling it synchronously right after the
+  // display:none -> flex toggle can silently no-op in some browsers before
+  // layout has actually happened.
+  requestAnimationFrame(() => { ta.focus(); ta.select(); });
+  navigator.clipboard?.writeText(text).catch(() => {}); // best-effort convenience, textarea is the guarantee
+}
+function closeDebugExport() {
+  document.getElementById('debug-export-bg').classList.remove('open');
+}
+document.getElementById('debug-hud').addEventListener('click', e => {
+  if (e.target.closest('#debug-copy-btn')) openDebugExport();
+  if (e.target.closest('#debug-clear-btn')) {
+    debugLog.length = 0;
+    debugStats.echoLatency = { last: null, max: 0, avg: 0, count: 0 };
+    debugStats.renderTime  = { last: null, max: 0, avg: 0, count: 0 };
+    renderDebugHUD();
+  }
+});
+document.getElementById('debug-export-close').addEventListener('click', closeDebugExport);
+document.getElementById('debug-export-bg').addEventListener('click', e => {
+  if (e.target.id === 'debug-export-bg') closeDebugExport();
+});
+function withRenderTiming(fn) {
+  return function(...args) {
+    const t0 = performance.now();
+    const result = fn.apply(this, args);
+    const ms = performance.now() - t0;
+    debugRecord('renderTime', ms);
+    return result;
+  };
+}
+
+// sends MIDI "All Notes Off" (CC123, recognized by both Volca Bass and
+// 0-Coast) to every distinct track output. Guards against a note left
+// hanging from a previous play/stop cycle bleeding into the next one —
+// on a monophonic synth a stray held note can make the first second or
+// two of a fresh play sound "wrong" until it's cleared.
+function panicAllNotes() {
+  const sentTo = new Set();
+  state.seqTracks.forEach(tr => {
+    if (tr.type !== 'volca-bass' && tr.type !== '0coast') return;
+    const out = getVolcaOutput(tr.midiOutputId);
+    if (!out) return;
+    const ch = ((tr.midiChannel || 1) - 1) & 0xF;
+    const key = (out.id || out.name || 'out') + ':' + ch;
+    if (sentTo.has(key)) return;
+    sentTo.add(key);
+    out.send([0xB0 | ch, 123, 0]);
+    if (debugMonitorOn) debugLogLine(`[PANIC] All Notes Off → ${out.name || out.id} ch${ch + 1}`);
+  });
+}
+
+function flashActivity(ti) {
+  const dot = document.querySelector(`[data-activity-ti="${ti}"]`);
+  if (!dot) return;
+  dot.classList.add('flash');
+  clearTimeout(dot._flashTimer);
+  dot._flashTimer = setTimeout(() => dot.classList.remove('flash'), 90);
+}
+
+// writes an incoming note into the step grid at the current playhead position,
+// so playing along on an external controller (e.g. an OP-Z) builds the pattern
+// live while the loop repeats, overdub-style — untouched steps are left alone.
+function captureLiveNote(ti, note, velocity) {
+  if (ti === null || !state.playing || state.playhead < 0) return;
+  const tr = state.seqTracks[ti];
+  if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
+  if (tr.punchEnabled && (state.playhead < tr.punchIn || state.playhead > tr.punchOut)) return;
+  const isCoast   = tr.type === '0coast';
+  const blockType = isCoast ? 'coast-note' : 'volca-note';
+  const slideKey  = isCoast ? 'portamento' : 'slide';
+  const si = state.playhead;
+  if (!state.seqBlocks[ti]) state.seqBlocks[ti] = {};
+  const prev = state.seqBlocks[ti][si];
+  state.seqBlocks[ti][si] = { type: blockType, note, velocity, [slideKey]: prev ? (prev[slideKey]||false) : false };
+  renderSeqZone();
+  if (volcaOpenTi === ti) renderVolcaStepGrid();
+  commitHistory();
+}
+
+// ── Metronome click ───────────────────────────────────────────────────────
+function ensureClickSynth() {
+  if (clickSynth) return;
+  clickGain = new Tone.Gain(state.fx.click.vol).toDestination();
+  clickSynth = new Tone.Synth({
+    oscillator: { type: 'sine' },
+    envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.03 },
+  }).connect(clickGain);
+}
+function startClickLoop() {
+  if (!state.fx.click.on) return;
+  ensureClickSynth();
+  clickBeatCount = 0;
+  clickLoop = new Tone.Loop((time) => {
+    const accent = clickBeatCount % 4 === 0;
+    clickSynth.triggerAttackRelease(accent ? 1500 : 1000, 0.03, time);
+    clickBeatCount++;
+  }, '4n');
+  clickLoop.start(0);
+}
+function stopClickLoop() {
+  if (clickLoop) { clickLoop.stop(); clickLoop.dispose(); clickLoop = null; }
 }
 
 function startMIDIClock() {
@@ -909,17 +1800,81 @@ function resumeMIDIClock() {
   midiOut.send([0xFB]); // MIDI Continue
 }
 
+// ── Per-track MIDI clock ──────────────────────────────────────────────────
+const CLK_INTERVAL = { 'x4':'6n', 'x2':'12n', 'x1':'24n', '2x':'48n', '4x':'96n' };
+let trackClockLoops = [];
+
+function startTrackClocks() {
+  stopTrackClocks();
+  if (!midiAccess) return;
+  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
+  const sentStart = new Set();
+  state.seqTracks.forEach(track => {
+    if (track.type !== 'volca-bass' && track.type !== '0coast') return;
+    const out = getVolcaOutput(track.midiOutputId);
+    if (!out) return;
+    const interval = CLK_INTERVAL[track.clockDiv || 'x1'] || '24n';
+    if (!sentStart.has(out.id)) { out.send([0xFA]); sentStart.add(out.id); }
+    const loop = new Tone.Loop(time => {
+      const o = getVolcaOutput(track.midiOutputId);
+      if (o) o.send([0xF8], Math.max(0, time * 1000 + audioPerfOffset));
+    }, interval);
+    loop.start(0);
+    trackClockLoops.push({ loop, outId: out.id });
+  });
+}
+
+function stopTrackClocks() {
+  const sentStop = new Set();
+  trackClockLoops.forEach(({ loop, outId }) => {
+    loop.stop(); loop.dispose();
+    if (!sentStop.has(outId)) {
+      const o = midiAccess ? midiAccess.outputs.get(outId) : null;
+      if (o) o.send([0xFC]);
+      sentStop.add(outId);
+    }
+  });
+  trackClockLoops = [];
+}
+
+function pauseTrackClocks() {
+  const sentStop = new Set();
+  trackClockLoops.forEach(({ loop, outId }) => {
+    loop.stop();
+    if (!sentStop.has(outId)) {
+      const o = midiAccess ? midiAccess.outputs.get(outId) : null;
+      if (o) o.send([0xFC]);
+      sentStop.add(outId);
+    }
+  });
+}
+
+function resumeTrackClocks() {
+  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
+  const sentCont = new Set();
+  trackClockLoops.forEach(({ loop, outId }) => {
+    loop.start(0);
+    if (!sentCont.has(outId)) {
+      const o = midiAccess ? midiAccess.outputs.get(outId) : null;
+      if (o) o.send([0xFB]);
+      sentCont.add(outId);
+    }
+  });
+}
+
 document.getElementById('midi-toggle').addEventListener('click', async () => {
   if (!midiEnabled) {
     if (!midiAccess) { const ok = await initMIDI(); if (!ok) return; }
     midiEnabled = true;
     document.getElementById('midi-toggle').classList.add('on');
-    document.getElementById('midi-out-select').style.display = '';
+    document.getElementById('midi-out-select').style.display = 'inline-block';
+    document.getElementById('midi-in-select').style.display = 'inline-block';
   } else {
     if (state.playing) stopMIDIClock();
     midiEnabled = false;
     document.getElementById('midi-toggle').classList.remove('on');
     document.getElementById('midi-out-select').style.display = 'none';
+    document.getElementById('midi-in-select').style.display = 'none';
   }
 });
 
@@ -927,10 +1882,44 @@ document.getElementById('midi-out-select').addEventListener('change', e => {
   midiOut = e.target.value ? midiAccess.outputs.get(e.target.value) : null;
 });
 
+document.getElementById('midi-in-select').addEventListener('change', e => {
+  if (midiIn) midiIn.onmidimessage = null;
+  midiIn = e.target.value ? midiAccess.inputs.get(e.target.value) : null;
+  if (midiIn) midiIn.onmidimessage = handleMidiInMessage;
+});
+
+document.getElementById('ext-clock-toggle').addEventListener('click', () => {
+  followExternalClock = !followExternalClock;
+  document.getElementById('ext-clock-toggle').classList.toggle('on', followExternalClock);
+  if (!followExternalClock) {
+    clearTimeout(clockTracker.staleTimer);
+    clockTracker = { lastPulseMs: null, smoothedBpm: 0, active: false, staleTimer: null };
+    document.getElementById('ext-clock-dot').classList.remove('active');
+  }
+});
+
+function toggleDebugMonitor() {
+  debugMonitorOn = !debugMonitorOn;
+  document.getElementById('debug-toggle').classList.toggle('on', debugMonitorOn);
+  document.getElementById('debug-hud').classList.toggle('open', debugMonitorOn);
+  if (debugMonitorOn) renderDebugHUD();
+}
+document.getElementById('debug-toggle').addEventListener('click', toggleDebugMonitor);
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+    e.preventDefault();
+    toggleDebugMonitor();
+  }
+});
+setInterval(() => { if (debugMonitorOn) renderDebugHUD(); }, 300);
+
 async function startPlay() {
   if (state.paused) { resumePlay(); return; }
   if (state.playing) return;
   await ensureAudio();
+  panicAllNotes();
+  debugSessionStartMs = performance.now();
+  if (debugMonitorOn) debugLogLine('▶ PLAY START');
   state.playing  = true;
   state.playhead = 0;
   document.getElementById('btn-play').classList.add('play-active');
@@ -938,12 +1927,15 @@ async function startPlay() {
   startSequencer();
   startAllRunners();
   startMIDIClock();
+  startTrackClocks();
+  startClickLoop();
 }
 
 function pausePlay() {
   if (!state.playing) return;
   Tone.Transport.pause();
   pauseMIDIClock();
+  pauseTrackClocks();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.pauseVideo(); } catch(e){} });
     r.spotifyCtls.forEach(c => { try { c.pause(); } catch(e){} });
@@ -958,6 +1950,7 @@ function resumePlay() {
   if (!state.paused) return;
   Tone.Transport.start('+0.05');
   resumeMIDIClock();
+  resumeTrackClocks();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.playVideo(); } catch(e){} });
     r.spotifyCtls.forEach(c => { try { c.resume(); } catch(e){} });
@@ -969,7 +1962,12 @@ function resumePlay() {
 }
 
 function stopPlay() {
+  if (debugMonitorOn) debugLogLine('■ STOP');
+  panicAllNotes();
+  debugSessionStartMs = null;
+  stopTrackClocks();
   stopMIDIClock();
+  stopClickLoop();
   Tone.Transport.stop(); Tone.Transport.cancel();
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   stopAllRunners();
@@ -985,14 +1983,11 @@ document.getElementById('btn-pause').addEventListener('click', () => {
 });
 document.getElementById('btn-stop').addEventListener('click', stopPlay);
 document.addEventListener('keydown', e => {
-  if (e.target.tagName==='INPUT') return;
+  if (['INPUT','BUTTON','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+  if (document.getElementById('volca-ov-bg')?.classList.contains('open')) return;
   if (e.code==='Space') { e.preventDefault(); state.playing ? pausePlay() : startPlay(); }
+  if ((e.key==='Backspace' || e.key==='Delete') && selectedStep) { e.preventDefault(); deleteSelectedStep(); }
 });
-document.getElementById('btn-rec').addEventListener('click', () => {
-  state.recArmed = !state.recArmed;
-  document.getElementById('btn-rec').classList.toggle('rec-active', state.recArmed);
-});
-
 /* ═══════════════════════════════════════════════════════════════════════
    BPM
 ═══════════════════════════════════════════════════════════════════════ */
@@ -1037,12 +2032,26 @@ document.querySelectorAll('.loop-pill').forEach(p => p.addEventListener('click',
 }));
 
 document.querySelectorAll('[data-steps]').forEach(p => p.addEventListener('click', () => {
-  document.querySelectorAll('[data-steps]').forEach(x=>x.classList.remove('active'));
-  p.classList.add('active');
-  state.steps = parseInt(p.dataset.steps);
-  if (state.playhead>=state.steps) state.playhead=0;
-  if (state.playing) startSequencer();
-  render();
+  const newSteps = parseInt(p.dataset.steps);
+  if (newSteps === state.steps) return;
+  const apply = () => {
+    document.querySelectorAll('[data-steps]').forEach(x=>x.classList.remove('active','queued'));
+    p.classList.add('active');
+    state.steps = newSteps;
+    if (state.playhead>=state.steps) state.playhead=0;
+    if (state.playing) startSequencer();
+    render();
+  };
+  if (state.playing) {
+    // changing step count instantly would tear down and restart the whole
+    // sequencer mid-phrase (audible glitch) — queue it for the top of the
+    // next loop pass instead
+    document.querySelectorAll('[data-steps]').forEach(x=>x.classList.remove('queued'));
+    p.classList.add('queued');
+    queueAtLoopBoundary(apply);
+  } else {
+    apply();
+  }
 }));
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -1053,6 +2062,7 @@ document.getElementById('btn-add-pl-track').addEventListener('click', () => {
   state.plTracks.push({id, name:`PLAYLIST ${id+1}`, muted:false, solo:false});
   state.plBlocks[id] = {};
   render();
+  commitHistory();
 });
 document.getElementById('btn-remove-pl-track').addEventListener('click', () => {
   if (state.plTracks.length<=1) return;
@@ -1061,6 +2071,7 @@ document.getElementById('btn-remove-pl-track').addEventListener('click', () => {
   delete state.plBlocks[ti];
   if (plRunners[ti]) { stopRunner(ti); delete plRunners[ti]; }
   render();
+  commitHistory();
 });
 
 document.getElementById('btn-add-seq-track').addEventListener('click', () => {
@@ -1069,6 +2080,39 @@ document.getElementById('btn-add-seq-track').addEventListener('click', () => {
   state.seqTracks.push({id, name:`TRACK ${id+1}`, muted:false, solo:false, vol:75});
   if (audioReady) ensureTrackGain(id);
   render();
+  commitHistory();
+});
+document.getElementById('btn-add-volca-track').addEventListener('click', () => {
+  if (state.seqTracks.length>=16) return;
+  const id = state.seqTracks.length;
+  // a second (or later) track of the same instrument type starts muted —
+  // only one variant of a given instrument plays at a time (see
+  // activateInstrumentVariant); the existing track stays the active one
+  // until the user explicitly switches.
+  const isVariant = state.seqTracks.some(t => t.type === 'volca-bass');
+  state.seqTracks.push({
+    id, name:'VOLCA BASS', type:'volca-bass', muted:isVariant, solo:false, vol:100,
+    midiChannel:1, midiOutputId:null, clockDiv:'x1',
+    punchEnabled:false, punchIn:null, punchOut:null,
+    params:{ slideTime:0, expression:100, gateTime:64, octave:64,
+             vcoPitch1:64, vcoPitch2:64, vcoPitch3:64,
+             egAttack:0, egDecay:50, cutoffEgInt:64, lfoRate:32, lfoInt:0 }
+  });
+  render();
+  commitHistory();
+});
+document.getElementById('btn-add-coast-track').addEventListener('click', () => {
+  if (state.seqTracks.length>=16) return;
+  const id = state.seqTracks.length;
+  const isVariant = state.seqTracks.some(t => t.type === '0coast');
+  state.seqTracks.push({
+    id, name:'0-COAST', type:'0coast', muted:isVariant, solo:false, vol:100,
+    midiChannel:2, midiOutputId:null, clockDiv:'x1',
+    punchEnabled:false, punchIn:null, punchOut:null,
+    params:{ portamentoTime:0, portamentoOn:0, midiClock:0 }
+  });
+  render();
+  commitHistory();
 });
 document.getElementById('btn-remove-seq-track').addEventListener('click', () => {
   if (state.seqTracks.length<=1) return;
@@ -1076,9 +2120,12 @@ document.getElementById('btn-remove-seq-track').addEventListener('click', () => 
   state.seqTracks.pop();
   delete state.seqBlocks[ti];
   if (trackGains[ti]) { trackGains[ti].dispose(); delete trackGains[ti]; }
+  if (liveArmedTi === ti) liveArmedTi = null;
+  if (copySourceTi === ti) copySourceTi = null;
   render();
+  commitHistory();
 });
-document.getElementById('btn-clear-grid').addEventListener('click', () => { state.seqBlocks={}; render(); });
+document.getElementById('btn-clear-grid').addEventListener('click', () => { state.seqBlocks={}; render(); commitHistory(); });
 
 /* Grid event delegation for rename/mute/solo/skip/vol */
 document.getElementById('pl-zone').addEventListener('click', e => {
@@ -1093,12 +2140,139 @@ document.getElementById('pl-zone').addEventListener('click', e => {
 });
 
 document.getElementById('seq-zone').addEventListener('click', e => {
-  const rename = e.target.closest('[data-seq-rename]');
-  const mute   = e.target.closest('[data-seq-mute]');
-  const solo   = e.target.closest('[data-seq-solo]');
+  const volcaOpen = e.target.closest('[data-volca-open]');
+  const rename    = e.target.closest('[data-seq-rename]');
+  const mute      = e.target.closest('[data-seq-mute]');
+  const solo      = e.target.closest('[data-seq-solo]');
+  const photoBtn  = e.target.closest('[data-photo-ti]');
+  if (volcaOpen) { openVolcaOverlay(+volcaOpen.dataset.volcaOpen); return; }
   if (rename) { const ti=+rename.dataset.seqRename; const v=prompt('Name:',state.seqTracks[ti].name); if(v&&v.trim()){state.seqTracks[ti].name=v.trim().toUpperCase();render();} }
-  if (mute)   { const ti=+mute.dataset.seqMute; state.seqTracks[ti].muted=!state.seqTracks[ti].muted; updateTrackGain(ti); render(); }
+  if (mute) {
+    const ti = +mute.dataset.seqMute;
+    const tr = state.seqTracks[ti];
+    const isInstrumentVariant = (tr.type === 'volca-bass' || tr.type === '0coast')
+      && state.seqTracks.some((t,i) => i !== ti && t.type === tr.type);
+    if (isInstrumentVariant && tr.muted) {
+      activateInstrumentVariant(ti); // unmuting one variant activates it exclusively
+    } else {
+      tr.muted = !tr.muted;
+      updateTrackGain(ti);
+      render();
+    }
+  }
   if (solo)   { const ti=+solo.dataset.seqSolo; state.seqTracks[ti].solo=!state.seqTracks[ti].solo; state.seqTracks.forEach((_,i)=>updateTrackGain(i)); render(); }
+  if (photoBtn) { handlePhotoClick(+photoBtn.dataset.photoTi); return; }
+  const clkBtn = e.target.closest('[data-clk-ti]');
+  if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; if (state.playing) startTrackClocks(); render(); commitHistory(); return; }
+  const liveArmBtn = e.target.closest('[data-live-arm-ti]');
+  if (liveArmBtn) {
+    const ti = +liveArmBtn.dataset.liveArmTi;
+    // Arming works from the on-screen keyboard alone (no external MIDI IN
+    // required) — capturing from an external device is a bonus once MIDI IN
+    // is selected, not a precondition for arming at all.
+    liveArmedTi = (liveArmedTi === ti) ? null : ti;
+    // keep the overlay's STEP/LIVE REC mode in sync if it's open on this track
+    if (volcaOpenTi === ti) {
+      volcaRecMode = (liveArmedTi === ti) ? 'live' : 'step';
+      document.getElementById('voc-btn-live').classList.toggle('active', volcaRecMode==='live');
+      document.getElementById('voc-btn-step').classList.toggle('active', volcaRecMode==='step');
+      renderVolcaStepGrid();
+    }
+    render();
+    return;
+  }
+  const copyBtn = e.target.closest('[data-copy-ti]');
+  if (copyBtn) {
+    const ti = +copyBtn.dataset.copyTi;
+    if (copySourceTi === null) {
+      copySourceTi = ti;
+    } else if (copySourceTi === ti) {
+      copySourceTi = null; // cancel
+    } else {
+      pasteTrackSequence(copySourceTi, ti);
+      copySourceTi = null;
+    }
+    render();
+    return;
+  }
+  const deleteBtn = e.target.closest('[data-delete-ti]');
+  if (deleteBtn) {
+    deleteSeqTrack(+deleteBtn.dataset.deleteTi);
+    return;
+  }
+});
+
+function deleteSeqTrack(ti) {
+  if (state.seqTracks.length <= 1) return;
+  state.seqTracks.splice(ti, 1);
+  const newBlocks = {};
+  Object.entries(state.seqBlocks).forEach(([k, v]) => {
+    const idx = parseInt(k, 10);
+    if (idx === ti) return;
+    newBlocks[idx > ti ? idx - 1 : idx] = v;
+  });
+  state.seqBlocks = newBlocks;
+  Object.keys(trackGains).forEach(k => { try { trackGains[k].dispose(); } catch(e){} delete trackGains[k]; });
+  if (liveArmedTi === ti) liveArmedTi = null; else if (liveArmedTi !== null && liveArmedTi > ti) liveArmedTi--;
+  if (copySourceTi === ti) copySourceTi = null; else if (copySourceTi !== null && copySourceTi > ti) copySourceTi--;
+  if (volcaOpenTi === ti) closeVolcaOverlay(); else if (volcaOpenTi !== null && volcaOpenTi > ti) volcaOpenTi--;
+  const reindexed = new Set();
+  pendingActivations.forEach(i => { if (i !== ti) reindexed.add(i > ti ? i - 1 : i); });
+  pendingActivations = reindexed;
+  if (selectedStep && selectedStep.zone==='seq') {
+    if (selectedStep.ti === ti) selectedStep = null;
+    else if (selectedStep.ti > ti) selectedStep = {...selectedStep, ti: selectedStep.ti - 1};
+  }
+  render();
+  commitHistory();
+}
+
+// ── Photo Reference ───────────────────────────────────────────────────────
+let photoInputTi = null;
+
+function handlePhotoClick(ti) {
+  const tr = state.seqTracks[ti];
+  if (tr.photoRef) {
+    openPhotoOverlay(ti);
+  } else {
+    photoInputTi = ti;
+    document.getElementById('photo-input').click();
+  }
+}
+
+function openPhotoOverlay(ti) {
+  const tr = state.seqTracks[ti];
+  document.getElementById('photo-ov-img').src = tr.photoRef;
+  document.getElementById('photo-ov-name').textContent = tr.name;
+  document.getElementById('photo-ov-remove').dataset.photoRemoveTi = ti;
+  document.getElementById('photo-ov-bg').classList.add('open');
+}
+
+document.getElementById('photo-ov-bg').addEventListener('click', e => {
+  if (e.target === document.getElementById('photo-ov-bg')) {
+    document.getElementById('photo-ov-bg').classList.remove('open');
+  }
+});
+
+document.getElementById('photo-ov-remove').addEventListener('click', e => {
+  const ti = +e.currentTarget.dataset.photoRemoveTi;
+  delete state.seqTracks[ti].photoRef;
+  document.getElementById('photo-ov-bg').classList.remove('open');
+  render();
+});
+
+document.getElementById('photo-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file || photoInputTi === null) return;
+  const ti = photoInputTi;
+  photoInputTi = null;
+  e.target.value = '';
+  const reader = new FileReader();
+  reader.onload = ev => {
+    state.seqTracks[ti].photoRef = ev.target.result;
+    render();
+  };
+  reader.readAsDataURL(file);
 });
 
 let volDrag=null;
@@ -1141,6 +2315,53 @@ function applyVol(x) {
   }
 }
 
+// Per-step velocity bars inside the Volca/0-Coast overlay's SEQUENCE tab.
+// The bar sits directly above its step's note cell (no gap), so the cell's
+// own top edge is the drag's zero-velocity baseline — re-read on every move
+// since the bar's own height (and so the row's overall height) changes as
+// you drag, which can shift that baseline by a pixel or two.
+let velDrag = null;
+document.addEventListener('mousedown', e => {
+  const fill = e.target.closest('.voc-vel-fill[data-vel-step]');
+  if (!fill || volcaOpenTi === null) return;
+  const ti = volcaOpenTi, s = parseInt(fill.dataset.velStep);
+  const bl = (state.seqBlocks[ti] || {})[s];
+  if (!bl) return;
+  e.preventDefault();
+  const cellEl = fill.nextElementSibling;
+  velDrag = { ti, s, fillEl: fill, cellEl };
+  applyVelDrag(e.clientY);
+  const onMove = ev => { if (velDrag) applyVelDrag(ev.clientY); };
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', () => {
+    document.removeEventListener('mousemove', onMove);
+    if (velDrag) {
+      const bl = (state.seqBlocks[velDrag.ti] || {})[velDrag.s];
+      if (bl) previewVolcaNote(velDrag.ti, bl.note, bl.velocity);
+      commitHistory();
+    }
+    velDrag = null;
+  }, { once: true });
+});
+function applyVelDrag(y) {
+  if (!velDrag) return;
+  const bl = (state.seqBlocks[velDrag.ti] || {})[velDrag.s];
+  if (!bl) return;
+  const baseline = velDrag.cellEl.getBoundingClientRect().top;
+  const frac = Math.max(0, Math.min(1, (baseline - y) / VOC_VEL_BAR_MAX));
+  const vel  = Math.max(1, Math.round(frac * 127));
+  bl.velocity = vel;
+  velDrag.fillEl.style.height = Math.round(frac * VOC_VEL_BAR_MAX) + 'px';
+}
+function previewVolcaNote(ti, note, vel) {
+  const tr = state.seqTracks[ti];
+  const out = getVolcaOutput(tr.midiOutputId);
+  if (!out) return;
+  const ch = (tr.midiChannel - 1) & 0xF;
+  out.send([0x90 | ch, note, vel]);
+  setTimeout(() => out.send([0x80 | ch, note, 0]), 150);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    FX
 ═══════════════════════════════════════════════════════════════════════ */
@@ -1160,8 +2381,17 @@ document.querySelectorAll('.toggle-switch').forEach(t=>t.addEventListener('click
   const fx=t.dataset.fx;
   if(fx==='rev'){state.fx.reverb.on=!state.fx.reverb.on;t.classList.toggle('on',state.fx.reverb.on);}
   if(fx==='del'){state.fx.delay.on=!state.fx.delay.on;t.classList.toggle('on',state.fx.delay.on);}
+  if(fx==='click'){
+    state.fx.click.on=!state.fx.click.on;t.classList.toggle('on',state.fx.click.on);
+    if(state.fx.click.on && state.playing) startClickLoop(); else if(!state.fx.click.on) stopClickLoop();
+  }
   applyFX();
 }));
+
+document.getElementById('click-vol').addEventListener('input', e => {
+  state.fx.click.vol = +e.target.value / 100;
+  if (clickGain) clickGain.gain.value = state.fx.click.vol;
+});
 
 let knobDrag=null;
 document.querySelectorAll('.knob').forEach(k=>{
@@ -1192,7 +2422,6 @@ document.addEventListener('keydown', e=>{ if(e.key==='Alt'){e.preventDefault();a
 document.addEventListener('keyup',   e=>{ if(e.key==='Alt') altHeld=false; });
 let recAnimInterval=null, pendingAudioBuffer=null, pendingFile=null, mediaRecorder=null, micStream=null, recChunks=[];
 let micSrc=null, micAnalyser=null;
-let state_recArmed = false;
 
 function onBlockClick(e) {
   const el = e.currentTarget;
@@ -1489,49 +2718,94 @@ document.getElementById('btn-preview').addEventListener('click',async()=>{
 ═══════════════════════════════════════════════════════════════════════ */
 function render() { renderPlZone(); renderSeqZone(); }
 
+// Track type must match on both ends of a drag — dragging a MIDI note onto
+// an audio track's step (or vice versa) would silently produce a block the
+// destination track can't play.
+function blockDragCompatible(zone, srcTi, dstTi) {
+  if (zone !== 'seq') return true; // playlist blocks are all the same shape
+  return (state.seqTracks[srcTi]?.type || null) === (state.seqTracks[dstTi]?.type || null);
+}
+
+// Shared drag/drop wiring for any step cell (regular audio blocks and MIDI
+// note cells alike) — dragging moves a step's content to another step,
+// Alt+drag copies it instead of moving it.
+function wireBlockDragDrop(el, zone, ti, si, hasContent) {
+  if (hasContent) {
+    el.draggable = true;
+    el.addEventListener('dragstart', e => { dragSrc = {zone,ti,si}; e.dataTransfer.effectAllowed = 'copyMove'; });
+    el.addEventListener('dragend', () => document.querySelectorAll('.drag-over').forEach(n => n.classList.remove('drag-over')));
+  }
+  el.addEventListener('dragover', e => {
+    if (!dragSrc || dragSrc.zone !== zone || !blockDragCompatible(zone, dragSrc.ti, ti)) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = altHeld ? 'copy' : 'move';
+    e.currentTarget.classList.add('drag-over');
+  });
+  el.addEventListener('dragleave', e => e.currentTarget.classList.remove('drag-over'));
+  el.addEventListener('drop', e => {
+    e.preventDefault(); e.currentTarget.classList.remove('drag-over');
+    if (!dragSrc || dragSrc.zone !== zone) return;
+    const dti = +e.currentTarget.dataset.ti, dsi = +e.currentTarget.dataset.si;
+    const srcTi = dragSrc.ti;
+    if (srcTi === dti && dragSrc.si === dsi) return;
+    if (!blockDragCompatible(zone, srcTi, dti)) { dragSrc=null; return; }
+    const blocks = zone==='seq' ? state.seqBlocks : state.plBlocks;
+    if (!blocks[dti]) blocks[dti]={};
+    const src = (blocks[srcTi]||{})[dragSrc.si];
+    if (altHeld) { blocks[dti][dsi]={...src}; }
+    else {
+      const dst = blocks[dti][dsi];
+      if (dst) blocks[srcTi][dragSrc.si]=dst; else delete blocks[srcTi][dragSrc.si];
+      blocks[dti][dsi]=src;
+    }
+    dragSrc=null; render(); commitHistory();
+    // keep the open Volca/0-Coast overlay's own step grid in sync — a drag
+    // can originate or land on the track it's currently showing
+    if (zone==='seq' && volcaOpenTi !== null && (srcTi===volcaOpenTi || dti===volcaOpenTi)) renderVolcaStepGrid();
+  });
+}
+
+// Which step is currently selected (single click) — {zone, ti, si} or null.
+// Selecting no longer opens anything; double-click opens the editor, and a
+// selected step can be cleared with Backspace/Delete.
+let selectedStep = null;
+function isStepSelected(zone, ti, si) {
+  return !!selectedStep && selectedStep.zone===zone && selectedStep.ti===ti && selectedStep.si===si;
+}
+function selectStep(zone, ti, si) {
+  selectedStep = isStepSelected(zone, ti, si) ? null : {zone, ti, si};
+  render();
+}
+function deleteSelectedStep() {
+  if (!selectedStep) return;
+  const { zone, ti, si } = selectedStep;
+  const blocks = zone==='seq' ? state.seqBlocks : state.plBlocks;
+  if (blocks[ti]) delete blocks[ti][si];
+  render();
+  commitHistory();
+}
+
 function makeBlockEl(zone, ti, si, bl, colIdx, isActive) {
   const col = COLORS[colIdx];
   const el  = document.createElement('div');
   el.className = 'step-block'
     + (bl ? ' filled' : '')
     + (si%4===0 ? ' group-start' : '')
-    + (isActive ? ' playhead' : '')
-    + (!bl && isActive ? ' col-active' : '');
+    + (isActive && bl ? ' playhead' : '') // empty cells never show a playback highlight
+    + (isStepSelected(zone,ti,si) ? ' selected' : '');
 
   if (bl) {
-    el.style.background  = col.bg;
+    el.style.setProperty('--acc', col.hex);
+    el.style.setProperty('--acc-bg', col.bg);
     el.style.borderColor = col.hex+'88';
-    if (isActive) el.style.boxShadow=`0 0 10px ${col.hex}55`;
     const lbl=document.createElement('div');lbl.className='block-label';lbl.style.color=col.hex;lbl.textContent=bl.label||'';
     el.appendChild(lbl);
   }
 
   el.dataset.zone=zone; el.dataset.ti=ti; el.dataset.si=si;
 
-  if (bl) {
-    el.draggable=true;
-    el.addEventListener('dragstart',e=>{dragSrc={zone,ti,si};e.dataTransfer.effectAllowed='copyMove';});
-    el.addEventListener('dragend',()=>document.querySelectorAll('.drag-over').forEach(n=>n.classList.remove('drag-over')));
-  }
-  el.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect=altHeld?'copy':'move';e.currentTarget.classList.add('drag-over');});
-  el.addEventListener('dragleave',e=>e.currentTarget.classList.remove('drag-over'));
-  el.addEventListener('drop',e=>{
-    e.preventDefault();e.currentTarget.classList.remove('drag-over');
-    if(!dragSrc||dragSrc.zone!==zone)return;
-    const dti=+e.currentTarget.dataset.ti,dsi=+e.currentTarget.dataset.si;
-    if(dragSrc.ti===dti&&dragSrc.si===dsi)return;
-    const blocks=zone==='seq'?state.seqBlocks:state.plBlocks;
-    if(!blocks[dti])blocks[dti]={};
-    const src=(blocks[dragSrc.ti]||{})[dragSrc.si];
-    if(altHeld){ blocks[dti][dsi]={...src}; }
-    else{
-      const dst=blocks[dti][dsi];
-      if(dst)blocks[dragSrc.ti][dragSrc.si]=dst; else delete blocks[dragSrc.ti][dragSrc.si];
-      blocks[dti][dsi]=src;
-    }
-    dragSrc=null;render();
-  });
-  el.addEventListener('click',e=>{if(dragSrc!==null)return;onBlockClick(e);});
+  wireBlockDragDrop(el, zone, ti, si, !!bl);
+  el.addEventListener('click', () => { if (dragSrc!==null) return; selectStep(zone,ti,si); });
+  el.addEventListener('dblclick', e => { if (dragSrc!==null) return; onBlockClick(e); });
   return el;
 }
 
@@ -1588,13 +2862,67 @@ function renderSeqZone() {
     const colIdx=ti%COLORS.length;
     const col=COLORS[colIdx];
     const row=document.createElement('div');row.className='track-row';
-    const ctrl=document.createElement('div');ctrl.className='track-ctrl';
+
+    if (tr.type==='volca-bass' || tr.type==='0coast') {
+      const isCoast = tr.type==='0coast';
+      const accentHex = isCoast ? '#06aed4' : '#f59e0b';
+      const accentAlpha = isCoast ? 'rgba(6,174,212,0.08)' : 'rgba(245,158,11,0.08)';
+      const accentBorder = isCoast ? 'rgba(6,174,212,0.25)' : 'rgba(245,158,11,0.25)';
+      const ctrl=document.createElement('div');ctrl.className='track-ctrl'+(copySourceTi===ti?' copy-source':'');
+      ctrl.innerHTML=`
+        <div class="track-ctrl-top">
+          <div class="track-stripe" style="background:${accentHex}"></div>
+          <button class="track-name-btn" data-volca-open="${ti}">${tr.name}</button>
+          <button class="icon-btn${tr.muted?' danger':''}${pendingActivations.has(ti)?' queued-activate':''}" data-seq-mute="${ti}" title="${tr.muted?'Unmute (activates this variant)':'Mute'}">M</button>
+          <button class="icon-btn${tr.solo?' on':''}" data-seq-solo="${ti}">S</button>
+          <button class="icon-btn${liveArmedTi===ti?' live-armed':''}" data-live-arm-ti="${ti}" title="Arm for live recording — captures from the on-screen keyboard and, if selected, an external MIDI IN device">●</button>
+          <button class="icon-btn photo-track-btn${tr.photoRef?' has-photo':''}" data-photo-ti="${ti}" ${tr.photoRef?`style="background-image:url('${tr.photoRef}')" title="View reference photo"`:'title="Add reference photo"'}>${tr.photoRef?'':'📷'}</button>
+          <button class="icon-btn${copySourceTi===ti?' on':''}" data-copy-ti="${ti}" title="Copy this track's sequence to another track">⎘</button>
+          <button class="icon-btn" data-delete-ti="${ti}" title="Delete this track">✕</button>
+        </div>
+        <div style="padding:3px 4px 0;display:flex;align-items:center;gap:5px;">
+          <span class="volca-midi-badge" style="color:${accentHex};border-color:${accentHex}55">MIDI · CH${tr.midiChannel||1}</span>
+          <span class="midi-activity-dot" data-activity-ti="${ti}" title="MIDI activity"></span>
+        </div>
+        <div class="clk-pills">${['x4','x2','x1','2x','4x'].map(v=>{
+          const lbl = v==='x4'?'÷4':v==='x2'?'÷2':v==='x1'?'×1':v==='2x'?'×2':'×4';
+          const active = (tr.clockDiv||'x1')===v;
+          return `<button class="clk-pill" data-clk-ti="${ti}" data-clk-val="${v}" ${active?`style="border-color:${accentHex};color:${accentHex};background:${accentHex}20"`:''} title="Step rate ${lbl}">${lbl}</button>`;
+        }).join('')}</div>`;
+      row.appendChild(ctrl);
+      for(let s=0;s<state.steps;s++){
+        const bl=(state.seqBlocks[ti]||{})[s];
+        const isPlay=state.playhead===s;
+        const cell=document.createElement('div');
+        cell.className='voc-grid-step'+(s%4===0?' vg-group':'')+(bl?' vg-filled':'')+(isPlay&&bl?' vg-playing':'')
+          +(isStepSelected('seq',ti,s)?' selected':'');
+        cell.dataset.zone='seq'; cell.dataset.ti = ti; cell.dataset.si = s;
+        if (bl) {
+          cell.style.setProperty('--acc', accentHex);
+          cell.style.setProperty('--acc-bg', accentAlpha);
+          cell.style.setProperty('--acc-border', accentBorder);
+          const indicator = isCoast ? (bl.portamento?'<div class="vg-slide">P</div>':'') : (bl.slide?'<div class="vg-slide">~</div>':'');
+          cell.innerHTML = `<div class="vg-note" style="color:${accentHex}">${midiNoteName(bl.note)}</div>${indicator}`;
+        }
+        wireBlockDragDrop(cell, 'seq', ti, s, !!bl);
+        cell.addEventListener('click', () => { if (dragSrc!==null) return; selectStep('seq',ti,s); });
+        cell.addEventListener('dblclick', () => { if (dragSrc!==null) return; volcaStepSel=s; openVolcaOverlay(ti); });
+        row.appendChild(cell);
+      }
+      z.appendChild(row);
+      return;
+    }
+
+    const ctrl=document.createElement('div');ctrl.className='track-ctrl'+(copySourceTi===ti?' copy-source':'');
     ctrl.innerHTML=`
       <div class="track-ctrl-top">
         <div class="track-stripe" style="background:${col.hex}"></div>
         <button class="track-name-btn" data-seq-rename="${ti}">${tr.name}</button>
         <button class="icon-btn${tr.muted?' danger':''}" data-seq-mute="${ti}">M</button>
         <button class="icon-btn${tr.solo?' on':''}" data-seq-solo="${ti}">S</button>
+        <button class="icon-btn photo-track-btn${tr.photoRef?' has-photo':''}" data-photo-ti="${ti}" ${tr.photoRef?`style="background-image:url('${tr.photoRef}')" title="View reference photo"`:'title="Add reference photo"'}>${tr.photoRef?'':'📷'}</button>
+        <button class="icon-btn${copySourceTi===ti?' on':''}" data-copy-ti="${ti}" title="Copy this track's sequence to another track">⎘</button>
+        <button class="icon-btn" data-delete-ti="${ti}" title="Delete this track">✕</button>
       </div>
       <div class="vol-track" data-seq-vol="${ti}">
         <div class="vol-fill" id="svf${ti}" data-hex="${col.hex}" style="width:${tr.vol/2}%;background:${tr.vol>100?col.hex+'cc':col.hex+'88'}"></div>
@@ -1606,6 +2934,31 @@ function renderSeqZone() {
       row.appendChild(makeBlockEl('seq',ti,s,bl,colIdx,isActive));
     }
     z.appendChild(row);
+  });
+}
+renderSeqZone = withRenderTiming(renderSeqZone);
+
+// Lightweight playhead-only updates, used on every sequencer tick during
+// playback instead of a full renderSeqZone()/renderVolcaStepGrid() rebuild.
+// Rebuilding the whole grid (and all its click handlers) on every 16th note
+// was fragile: a click landing mid-rebuild could be silently dropped, making
+// track names/buttons hard to click while playing. Toggling classes on the
+// already-rendered cells avoids destroying/recreating any DOM during playback.
+function updatePlayheadCells() {
+  document.querySelectorAll('#seq-zone .voc-grid-step[data-si]').forEach(el => {
+    const isPlay = parseInt(el.dataset.si, 10) === state.playhead;
+    el.classList.toggle('vg-playing', isPlay && el.classList.contains('vg-filled'));
+  });
+  document.querySelectorAll('#seq-zone .step-block[data-zone="seq"]').forEach(el => {
+    const isPlay = parseInt(el.dataset.si, 10) === state.playhead;
+    el.classList.toggle('playhead', isPlay && el.classList.contains('filled'));
+  });
+}
+function updateVolcaOverlayPlayhead() {
+  if (volcaOpenTi === null) return;
+  document.querySelectorAll('.voc-step-unit[data-step]').forEach(el => {
+    const isPlay = parseInt(el.dataset.step, 10) === state.playhead && state.playing;
+    el.classList.toggle('playing', isPlay && el.classList.contains('has-note'));
   });
 }
 
@@ -1653,6 +3006,11 @@ function startAllRunners() {
   loadYTApi(); loadSpotifyApi();
   state.plTracks.forEach((tr,ti)=>{
     if(tr.muted)return;
+    // an empty track has nothing to play — starting its runner loop just spins
+    // it through every step as fast as setTimeout(0) allows, re-rendering the
+    // whole zone each time, which is what caused the empty-track "flashing".
+    const hasContent = Object.values(state.plBlocks[ti]||{}).some(b=>b&&b.url);
+    if (!hasContent) return;
     const r=getRunner(ti);
     r.active=true;r.step=0;r.passCount=0;
     runStep(ti,0);
@@ -1663,18 +3021,21 @@ function runStep(ti, step) {
   const r=plRunners[ti];
   if(!r||!r.active)return;
 
+  // fast-forward through any empty steps in one pass, without rendering each one
+  while (step<state.steps && !((state.plBlocks[ti]||{})[step]||{}).url) step++;
+
   if(step>=state.steps) {
     r.passCount++;
     const limit=state.loop==='1'?1:(state.loop==='n'?state.loopN:Infinity);
     if(r.passCount>=limit){ stopRunner(ti); return; }
-    r.step=0; runStep(ti,0); return;
+    setTimeout(()=>{ if(r.active) runStep(ti,0); },0);
+    return;
   }
 
   r.step=step;
   renderPlZone(); // update playhead highlight
 
   const bl=(state.plBlocks[ti]||{})[step];
-  if(!bl||!bl.url){ setTimeout(()=>{if(r.active)runStep(ti,step+1);},0); return; }
 
   const onEnd=()=>{ if(r.active) scheduleSkip(ti); };
   const ytId=extractYTId(bl.url);
@@ -1785,10 +3146,755 @@ function playSpotify(ti,uri,onEnd) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   VOLCA BASS MIDI
+═══════════════════════════════════════════════════════════════════════ */
+const VOC_NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const VOC_STEP_KEYS  = ['q','w','e','r','t','y','u','i','o','p','a','s','d','f','g','h'];
+const VOC_VEL_BAR_MAX = 50; // px — max height of the per-step velocity bar in the overlay's SEQUENCE tab
+const VOC_BK_OFFSETS = { 1:0.65, 3:1.65, 6:3.65, 8:4.65, 10:5.65 };
+const COAST_CCS = [
+  { key:'portamentoTime', cc:5,   name:'Portamento Time', group:'Performance' },
+  { key:'portamentoOn',   cc:65,  name:'Portamento ON',   group:'Performance' },
+  { key:'midiClock',      cc:114, name:'MIDI Clock Sync', group:'Sync' },
+];
+
+const VOLCA_CCS = [
+  { key:'slideTime',   cc:5,  name:'Slide Time', group:'Performance' },
+  { key:'expression',  cc:11, name:'Expression', group:'Performance' },
+  { key:'gateTime',    cc:49, name:'Gate Time',  group:'Performance' },
+  { key:'octave',      cc:40, name:'Octave',     group:'VCOs' },
+  { key:'vcoPitch1',   cc:43, name:'Pitch 1',    group:'VCOs' },
+  { key:'vcoPitch2',   cc:44, name:'Pitch 2',    group:'VCOs' },
+  { key:'vcoPitch3',   cc:45, name:'Pitch 3',    group:'VCOs' },
+  { key:'egAttack',    cc:46, name:'Attack',     group:'EG / Filter' },
+  { key:'egDecay',     cc:47, name:'Decay/Rel',  group:'EG / Filter' },
+  { key:'cutoffEgInt', cc:48, name:'Cutoff EG',  group:'EG / Filter' },
+  { key:'lfoRate',     cc:41, name:'LFO Rate',   group:'LFO' },
+  { key:'lfoInt',      cc:42, name:'LFO Int',    group:'LFO' },
+];
+
+function midiNoteName(n) {
+  return VOC_NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+}
+
+function getVolcaOutput(id) {
+  if (!midiAccess) return midiOut;
+  if (id) { const o = midiAccess.outputs.get(id); if (o) return o; }
+  return midiOut;
+}
+
+let volcaOpenTi   = null;
+let volcaRecMode  = 'step';
+let volcaStepSel  = 0;
+let volcaKbOctave = 2;
+let punchMarkStage = 0; // 0=off, 1=awaiting IN click, 2=awaiting OUT click
+
+function setPunchMark(ti, step) {
+  const tr = state.seqTracks[ti];
+  if (punchMarkStage === 1) {
+    tr.punchIn = step;
+    punchMarkStage = 2;
+  } else if (punchMarkStage === 2) {
+    tr.punchOut = step;
+    if (tr.punchOut < tr.punchIn) { const t = tr.punchIn; tr.punchIn = tr.punchOut; tr.punchOut = t; }
+    tr.punchEnabled = true;
+    punchMarkStage = 0;
+  }
+  renderVolcaStepGrid();
+}
+
+function openVolcaOverlay(ti) {
+  volcaOpenTi = ti;
+  const tr = state.seqTracks[ti];
+  const isCoast = tr.type === '0coast';
+  const accentHex = isCoast ? '#06aed4' : '#f59e0b';
+  const panel = document.querySelector('#volca-ov-bg .overlay-panel');
+  panel.classList.toggle('coast-mode', isCoast);
+  document.querySelector('#volca-ov-bg .overlay-color-dot').style.background = accentHex;
+  document.querySelector('#volca-ov-bg .overlay-step').textContent =
+    isCoast ? '· 0-COAST MONOSYNTH' : '· MIDI BASS CONTROLLER';
+  document.getElementById('vov-track-name').textContent = tr.name;
+  setVTab('vseq');
+  // reflect this track's current arm state rather than always resetting to STEP REC
+  volcaRecMode = (liveArmedTi === ti) ? 'live' : 'step';
+  document.getElementById('voc-btn-live').classList.toggle('active', volcaRecMode==='live');
+  document.getElementById('voc-btn-step').classList.toggle('active', volcaRecMode==='step');
+  renderVolcaStepGrid();
+  renderVolcaKeyboard();
+  renderVolcaSynth();
+  renderVolcaMidi();
+  document.getElementById('volca-ov-bg').classList.add('open');
+}
+
+function closeVolcaOverlay() {
+  document.getElementById('volca-ov-bg').classList.remove('open');
+  volcaOpenTi = null;
+}
+
+function setVTab(name) {
+  document.querySelectorAll('.v-tab').forEach(t => t.classList.toggle('active', t.dataset.vtab === name));
+  ['vseq','vsynth','vmidi'].forEach(n => {
+    const p = document.getElementById('vpanel-' + n);
+    if (p) p.classList.toggle('active', n === name);
+  });
+}
+
+function renderVolcaStepGrid() {
+  if (volcaOpenTi === null) return;
+  const tr     = state.seqTracks[volcaOpenTi];
+  const isCoast = tr.type === '0coast';
+  const accent  = isCoast ? '#06aed4' : '#f59e0b';
+  const slideKey = isCoast ? 'portamento' : 'slide';
+  const slideOnChar  = isCoast ? 'P' : '⟿';
+  const slideOffChar = isCoast ? 'p' : '~';
+  const slideTitleOn  = isCoast ? 'Portamento ON — click to toggle' : 'Slide ON — click to toggle';
+  const slideTitleOff = isCoast ? 'Portamento OFF — click to toggle' : 'Slide OFF — click to toggle';
+  const blocks = state.seqBlocks[volcaOpenTi] || {};
+  const steps  = Math.min(state.steps, 16);
+
+  [0, 1].forEach(rowIdx => {
+    const rowEl = document.getElementById('voc-row-' + rowIdx);
+    if (!rowEl) return;
+    rowEl.innerHTML = '';
+    for (let s = rowIdx * 8; s < rowIdx * 8 + 8 && s < steps; s++) {
+      const bl     = blocks[s];
+      const vel    = bl ? (bl.velocity ?? 100) : 0;
+      const isSel  = volcaRecMode === 'step' && volcaStepSel === s;
+      const isPlay = state.playhead === s && state.playing && !!bl;
+      const inPunchRange = tr.punchEnabled && s >= tr.punchIn && s <= tr.punchOut;
+
+      const unit = document.createElement('div');
+      unit.className = 'voc-step-unit' + (bl?' has-note':'') + (isSel?' selected':'') + (isPlay?' playing':'')
+        + (inPunchRange?' punch-range':'') + (punchMarkStage>0?' punch-marking':'');
+      unit.style.setProperty('--acc', accent);
+      unit.dataset.step = s;
+
+      const fill = document.createElement('div');
+      fill.className = 'voc-vel-fill';
+      fill.dataset.velStep = s;
+      fill.style.height = (bl ? Math.round(vel / 127 * VOC_VEL_BAR_MAX) : 0) + 'px';
+      fill.style.background = bl ? accent : 'transparent';
+
+      const cell = document.createElement('div');
+      cell.className = 'voc-step-cell' + (bl?' has-note':'');
+      cell.dataset.zone = 'seq'; cell.dataset.ti = volcaOpenTi; cell.dataset.si = s;
+      wireBlockDragDrop(cell, 'seq', volcaOpenTi, s, !!bl);
+      const hasToggle = bl && bl[slideKey];
+      cell.innerHTML = `
+        <div class="voc-step-note" style="color:${bl?accent:'var(--text-dim)'}">
+          ${bl ? midiNoteName(bl.note) : '—'}
+        </div>
+        <div class="voc-slide-dot" data-slide="${s}"
+          style="color:${hasToggle?accent:'var(--text-dim)'};opacity:${bl?1:0.3}"
+          title="${hasToggle?slideTitleOn:slideTitleOff}">
+          ${hasToggle ? slideOnChar : slideOffChar}
+        </div>
+        <div class="voc-step-key">${VOC_STEP_KEYS[s] ? VOC_STEP_KEYS[s].toUpperCase() : ''}</div>
+      `;
+
+      unit.addEventListener('click', e => {
+        if (dragSrc !== null) return;
+        if (punchMarkStage > 0) {
+          setPunchMark(volcaOpenTi, s);
+          return;
+        }
+        const slideEl = e.target.closest('[data-slide]');
+        if (slideEl) {
+          const si = parseInt(slideEl.dataset.slide);
+          const b  = (state.seqBlocks[volcaOpenTi]||{})[si];
+          if (b) { b[slideKey] = !b[slideKey]; renderVolcaStepGrid(); renderSeqZone(); commitHistory(); }
+          return;
+        }
+        volcaStepSel = s;
+        renderVolcaStepGrid();
+      });
+
+      unit.appendChild(fill);
+      unit.appendChild(cell);
+      rowEl.appendChild(unit);
+    }
+  });
+
+  const punchBtn = document.getElementById('voc-btn-punch');
+  if (punchBtn) {
+    punchBtn.classList.toggle('punch-marking', punchMarkStage > 0);
+    punchBtn.classList.toggle('punch-active', punchMarkStage === 0 && tr.punchEnabled);
+  }
+
+  const hint = document.getElementById('voc-rec-hint');
+  if (hint) {
+    if (punchMarkStage === 1) {
+      hint.textContent = 'Punch: click a step to mark the IN point';
+    } else if (punchMarkStage === 2) {
+      hint.textContent = 'Punch: click a step to mark the OUT point';
+    } else if (volcaRecMode === 'step') {
+      hint.textContent = `Step ${volcaStepSel + 1} selected — press a key below`;
+    } else {
+      const punchNote = tr.punchEnabled ? ` (punched to steps ${tr.punchIn+1}–${tr.punchOut+1})` : '';
+      hint.textContent = (state.playing ? 'Recording — play notes to capture' : 'Start transport to record live') + punchNote;
+    }
+  }
+}
+
+function renderVolcaKeyboard() {
+  const whites = document.getElementById('voc-kb-whites');
+  const blacks = document.getElementById('voc-kb-blacks');
+  if (!whites || !blacks) return;
+  whites.innerHTML = '';
+  blacks.innerHTML = '';
+
+  const base    = (volcaKbOctave + 1) * 12;
+  const wkSemi  = [0,2,4,5,7,9,11];
+  const WK_COUNT = 15;
+
+  // White keys: 2 full octaves + top C
+  [0, 1].forEach(oct => {
+    wkSemi.forEach(s => {
+      const note = base + oct * 12 + s;
+      const key  = document.createElement('div');
+      key.className = 'voc-wkey';
+      key.dataset.note = note;
+      if (s === 0) {
+        const lbl = document.createElement('span');
+        lbl.className = 'voc-wkey-lbl';
+        lbl.textContent = midiNoteName(note);
+        key.appendChild(lbl);
+      }
+      key.addEventListener('mousedown', e => { e.preventDefault(); vocKeyOn(note); key.classList.add('pressed'); });
+      key.addEventListener('mouseup',   () => { vocKeyOff(note); key.classList.remove('pressed'); });
+      key.addEventListener('mouseleave',() => { vocKeyOff(note); key.classList.remove('pressed'); });
+      whites.appendChild(key);
+    });
+  });
+  const topC = base + 24;
+  const topKey = document.createElement('div');
+  topKey.className = 'voc-wkey';
+  topKey.dataset.note = topC;
+  const topLbl = document.createElement('span');
+  topLbl.className = 'voc-wkey-lbl';
+  topLbl.textContent = midiNoteName(topC);
+  topKey.appendChild(topLbl);
+  topKey.addEventListener('mousedown', e => { e.preventDefault(); vocKeyOn(topC); topKey.classList.add('pressed'); });
+  topKey.addEventListener('mouseup',   () => { vocKeyOff(topC); topKey.classList.remove('pressed'); });
+  topKey.addEventListener('mouseleave',() => { vocKeyOff(topC); topKey.classList.remove('pressed'); });
+  whites.appendChild(topKey);
+
+  // Black keys (absolutely positioned)
+  [0, 1].forEach(oct => {
+    Object.entries(VOC_BK_OFFSETS).forEach(([sStr, offset]) => {
+      const note = base + oct * 12 + parseInt(sStr);
+      const key  = document.createElement('div');
+      key.className = 'voc-bkey';
+      key.dataset.note = note;
+      const leftPct   = ((oct * 7 + offset) / WK_COUNT) * 100;
+      const halfBkPct = (100 / WK_COUNT * 0.6 / 2);
+      key.style.left  = `calc(${leftPct.toFixed(2)}% - ${halfBkPct.toFixed(2)}%)`;
+      key.addEventListener('mousedown', e => { e.preventDefault(); vocKeyOn(note); key.classList.add('pressed'); });
+      key.addEventListener('mouseup',   () => { vocKeyOff(note); key.classList.remove('pressed'); });
+      key.addEventListener('mouseleave',() => { vocKeyOff(note); key.classList.remove('pressed'); });
+      blacks.appendChild(key);
+    });
+  });
+
+  const lbl = document.getElementById('voc-oct-lbl');
+  if (lbl) lbl.textContent = `${midiNoteName(base)}–${midiNoteName(base + 24)}`;
+}
+
+function vocKeyOn(note) {
+  if (volcaOpenTi === null) return;
+  const tr       = state.seqTracks[volcaOpenTi];
+  const isCoast  = tr.type === '0coast';
+  const blockType = isCoast ? 'coast-note' : 'volca-note';
+  const slideKey  = isCoast ? 'portamento' : 'slide';
+  const out = getVolcaOutput(tr.midiOutputId);
+  const ch  = (tr.midiChannel - 1) & 0xF;
+  if (out) out.send([0x90 | ch, note, 100]);
+  if (debugMonitorOn) debugLogMidi('PREVIEW', { note, ch, out });
+  flashActivity(volcaOpenTi);
+
+  if (volcaRecMode === 'step') {
+    const si = volcaStepSel;
+    if (!state.seqBlocks[volcaOpenTi]) state.seqBlocks[volcaOpenTi] = {};
+    const prev = state.seqBlocks[volcaOpenTi][si];
+    state.seqBlocks[volcaOpenTi][si] = { type:blockType, note, velocity: prev ? (prev.velocity ?? 100) : 100, [slideKey]: prev ? (prev[slideKey]||false) : false };
+    volcaStepSel = Math.min(volcaStepSel + 1, Math.min(state.steps, 16) - 1);
+    renderVolcaStepGrid();
+    renderSeqZone();
+    commitHistory();
+  } else if (volcaRecMode === 'live') {
+    captureLiveNote(volcaOpenTi, note, 100);
+  }
+}
+
+function vocKeyOff(note) {
+  if (volcaOpenTi === null) return;
+  const tr  = state.seqTracks[volcaOpenTi];
+  const out = getVolcaOutput(tr.midiOutputId);
+  const ch  = (tr.midiChannel - 1) & 0xF;
+  if (out) out.send([0x80 | ch, note, 0]);
+  if (debugMonitorOn) debugLogMidi('PREVIEW-OFF', { note, ch, out });
+}
+
+function renderVolcaSynth() {
+  const inner = document.getElementById('voc-synth-inner');
+  if (!inner || volcaOpenTi === null) return;
+  const tr      = state.seqTracks[volcaOpenTi];
+  const isCoast = tr.type === '0coast';
+  const accent  = isCoast ? '#06aed4' : '#f59e0b';
+  const params  = tr.params;
+  const ccList  = isCoast ? COAST_CCS : VOLCA_CCS;
+  const groups = {};
+  ccList.forEach(cc => { if (!groups[cc.group]) groups[cc.group] = []; groups[cc.group].push(cc); });
+  inner.innerHTML = '';
+  Object.entries(groups).forEach(([gname, ccs]) => {
+    const grp = document.createElement('div');
+    grp.className = 'voc-param-group';
+    const lbl = document.createElement('div');
+    lbl.className = 'voc-group-label';
+    lbl.textContent = gname;
+    grp.appendChild(lbl);
+    const row = document.createElement('div');
+    row.className = 'voc-param-row';
+    ccs.forEach(cc => {
+      const val  = params[cc.key] ?? 64;
+      const wrap = document.createElement('div');
+      wrap.className = 'voc-param';
+      wrap.innerHTML = `
+        <div class="voc-param-name">${cc.name}</div>
+        <input type="range" min="0" max="127" value="${val}" class="voc-slider" data-key="${cc.key}" data-cc="${cc.cc}" style="accent-color:${accent}">
+        <div class="voc-param-val" id="voc-pv-${cc.key}">${val}</div>
+      `;
+      wrap.querySelector('input').addEventListener('input', e => {
+        const v = parseInt(e.target.value);
+        params[cc.key] = v;
+        document.getElementById('voc-pv-' + cc.key).textContent = v;
+        const out = getVolcaOutput(tr.midiOutputId);
+        if (out) out.send([0xB0 | ((tr.midiChannel - 1) & 0xF), cc.cc, v]);
+      });
+      row.appendChild(wrap);
+    });
+    grp.appendChild(row);
+    inner.appendChild(grp);
+  });
+}
+
+function renderVolcaMidi() {
+  const inner = document.getElementById('voc-midi-inner');
+  if (!inner || volcaOpenTi === null) return;
+  const tr = state.seqTracks[volcaOpenTi];
+  const outputOptions = midiAccess
+    ? Array.from(midiAccess.outputs.values()).map(o =>
+        `<option value="${o.id}"${tr.midiOutputId===o.id?' selected':''}>${o.name}</option>`).join('')
+    : '';
+  inner.innerHTML = `
+    <div class="voc-midi-row">
+      <span class="voc-midi-lbl">MIDI CHANNEL</span>
+      <div class="voc-ch-pills" id="voc-ch-pills">
+        ${Array.from({length:16},(_,i)=>`<div class="voc-ch-pill${tr.midiChannel===i+1?' active':''}" data-ch="${i+1}">${i+1}</div>`).join('')}
+      </div>
+    </div>
+    <div class="voc-midi-row">
+      <span class="voc-midi-lbl">MIDI OUTPUT</span>
+      <select class="midi-select" id="voc-midi-out" style="display:block;max-width:220px;">
+        <option value="">— global (FX bar) —</option>
+        ${outputOptions}
+      </select>
+    </div>
+    <div style="font-size:9px;color:var(--text-dim);margin-top:2px;">
+      "Global" uses the MIDI OUT selected in the FX bar. You can assign a dedicated output per track.
+    </div>
+    <div class="voc-midi-row" style="margin-top:16px;padding-top:14px;">
+      <span class="voc-midi-lbl">IMPORT</span>
+      <div>
+        <button class="voc-rec-btn" id="voc-btn-import-midi">IMPORT .MID</button>
+        <div style="font-size:9px;color:var(--text-dim);margin-top:6px;">
+          Notes are quantized to the nearest step and dropped in, overwriting this track's current pattern.
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById('voc-ch-pills').addEventListener('click', e => {
+    const pill = e.target.closest('[data-ch]');
+    if (!pill) return;
+    tr.midiChannel = parseInt(pill.dataset.ch);
+    renderVolcaMidi();
+    renderSeqZone();
+  });
+  const outSel = document.getElementById('voc-midi-out');
+  if (outSel) outSel.addEventListener('change', e => {
+    tr.midiOutputId = e.target.value || null;
+    vocFlushCCs(volcaOpenTi);
+  });
+  const importBtn = document.getElementById('voc-btn-import-midi');
+  if (importBtn) importBtn.addEventListener('click', () => {
+    midiImportTi = volcaOpenTi;
+    document.getElementById('midi-file-input').click();
+  });
+}
+
+// ── MIDI file import ────────────────────────────────────────────────────
+let midiImportTi = null;
+
+function parseMidiFile(arrayBuffer) {
+  const view = new DataView(arrayBuffer);
+  let pos = 0;
+  const readU32 = () => { const v = view.getUint32(pos); pos += 4; return v; };
+  const readU16 = () => { const v = view.getUint16(pos); pos += 2; return v; };
+  const readU8  = () => { const v = view.getUint8(pos); pos += 1; return v; };
+  const readTag = () => { let s=''; for (let i=0;i<4;i++) s += String.fromCharCode(readU8()); return s; };
+  const readVarLen = () => { let v=0,b; do { b=readU8(); v=(v<<7)|(b&0x7f); } while (b&0x80); return v; };
+
+  if (readTag() !== 'MThd') throw new Error('Not a MIDI file');
+  readU32(); // header length
+  readU16(); // format
+  const numTracks = readU16();
+  const division = readU16();
+  const ppq = (division & 0x8000) ? 96 : division; // ignore SMPTE timecode division, fall back to 96
+
+  const notes = [];
+  for (let t = 0; t < numTracks; t++) {
+    if (readTag() !== 'MTrk') throw new Error('Malformed MIDI track');
+    const trackLen = readU32();
+    const trackEnd = pos + trackLen;
+    let tick = 0, runningStatus = null;
+    while (pos < trackEnd) {
+      tick += readVarLen();
+      let statusByte = view.getUint8(pos);
+      if (statusByte & 0x80) { pos++; runningStatus = statusByte; } else { statusByte = runningStatus; }
+      const cmd = statusByte & 0xF0;
+      if (statusByte === 0xFF) {
+        readU8(); // meta type
+        const metaLen = readVarLen();
+        pos += metaLen;
+      } else if (statusByte === 0xF0 || statusByte === 0xF7) {
+        const sysexLen = readVarLen();
+        pos += sysexLen;
+      } else if (cmd === 0x90 || cmd === 0x80) {
+        const note = readU8(), vel = readU8();
+        notes.push({ tick, note, velocity: vel, on: cmd === 0x90 && vel > 0 });
+      } else if (cmd === 0xA0 || cmd === 0xB0 || cmd === 0xE0) {
+        pos += 2;
+      } else if (cmd === 0xC0 || cmd === 0xD0) {
+        pos += 1;
+      } else {
+        break; // unrecognized status, bail this track rather than loop forever
+      }
+    }
+    pos = trackEnd;
+  }
+  return { ppq, notes };
+}
+
+function importMidiToTrack(ti, arrayBuffer) {
+  const tr = state.seqTracks[ti];
+  if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
+  let parsed;
+  try { parsed = parseMidiFile(arrayBuffer); } catch (e) { alert('Could not read this MIDI file.'); return; }
+
+  const stepTicks = parsed.ppq / 4; // 16th-note step size
+  const isCoast   = tr.type === '0coast';
+  const blockType = isCoast ? 'coast-note' : 'volca-note';
+  const slideKey  = isCoast ? 'portamento' : 'slide';
+  const newBlocks = {};
+  let dropped = 0;
+
+  parsed.notes.filter(n => n.on).forEach(n => {
+    const step = Math.round(n.tick / stepTicks);
+    if (step < 0 || step >= state.steps) { dropped++; return; }
+    newBlocks[step] = { type: blockType, note: n.note, velocity: n.velocity, [slideKey]: false };
+  });
+
+  state.seqBlocks[ti] = newBlocks;
+  render();
+  if (volcaOpenTi === ti) renderVolcaStepGrid();
+  commitHistory();
+  if (dropped) alert(`Imported. ${dropped} note(s) fell outside the current ${state.steps}-step grid and were skipped.`);
+}
+
+document.getElementById('midi-file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file || midiImportTi === null) return;
+  const ti = midiImportTi;
+  midiImportTi = null;
+  const reader = new FileReader();
+  reader.onload = ev => importMidiToTrack(ti, ev.target.result);
+  reader.readAsArrayBuffer(file);
+});
+
+function vocFlushCCs(ti) {
+  const tr  = state.seqTracks[ti];
+  const out = getVolcaOutput(tr.midiOutputId);
+  if (!out) return;
+  const ch = (tr.midiChannel - 1) & 0xF;
+  VOLCA_CCS.forEach(cc => out.send([0xB0 | ch, cc.cc, tr.params[cc.key] ?? 64]));
+}
+
+// Keyboard shortcut: q-h selects steps, Del/Backspace clears
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('volca-ov-bg').classList.contains('open')) return;
+  if (e.target.tagName === 'INPUT') return;
+  const ki = VOC_STEP_KEYS.indexOf(e.key.toLowerCase());
+  if (ki !== -1 && ki < Math.min(state.steps, 16)) {
+    e.preventDefault(); e.stopPropagation();
+    volcaStepSel = ki;
+    renderVolcaStepGrid();
+    return;
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault(); e.stopPropagation();
+    if (state.seqBlocks[volcaOpenTi]) delete state.seqBlocks[volcaOpenTi][volcaStepSel];
+    renderVolcaStepGrid();
+    renderSeqZone();
+    commitHistory();
+  }
+});
+
+// Volca overlay wiring
+document.getElementById('volca-ov-bg').addEventListener('click', e => {
+  if (e.target === document.getElementById('volca-ov-bg')) closeVolcaOverlay();
+});
+document.getElementById('vov-close').addEventListener('click',     closeVolcaOverlay);
+document.getElementById('vov-close-btn').addEventListener('click', closeVolcaOverlay);
+document.getElementById('vov-reset-seq').addEventListener('click', () => {
+  if (volcaOpenTi === null) return;
+  state.seqBlocks[volcaOpenTi] = {};
+  renderVolcaStepGrid();
+  renderSeqZone();
+  commitHistory();
+});
+document.getElementById('voc-btn-step').addEventListener('click', () => {
+  volcaRecMode = 'step';
+  document.getElementById('voc-btn-step').classList.add('active');
+  document.getElementById('voc-btn-live').classList.remove('active');
+  // stepping out of live mode disarms this track's external-MIDI-IN capture too —
+  // STEP REC and LIVE REC / arm are one concept, not two independent toggles
+  if (volcaOpenTi !== null && liveArmedTi === volcaOpenTi) liveArmedTi = null;
+  renderVolcaStepGrid();
+  renderSeqZone();
+});
+document.getElementById('voc-btn-live').addEventListener('click', () => {
+  volcaRecMode = 'live';
+  document.getElementById('voc-btn-live').classList.add('active');
+  document.getElementById('voc-btn-step').classList.remove('active');
+  // switching to LIVE REC also arms this track for capture from an external
+  // MIDI IN device, so you don't have to separately click the ● on the grid
+  if (volcaOpenTi !== null) liveArmedTi = volcaOpenTi;
+  renderVolcaStepGrid();
+  renderSeqZone();
+});
+document.getElementById('voc-btn-punch').addEventListener('click', () => {
+  if (volcaOpenTi === null) return;
+  const tr = state.seqTracks[volcaOpenTi];
+  if (tr.punchEnabled) {
+    tr.punchEnabled = false; tr.punchIn = null; tr.punchOut = null; punchMarkStage = 0;
+  } else if (punchMarkStage > 0) {
+    punchMarkStage = 0; // cancel marking
+  } else {
+    punchMarkStage = 1; // start marking: next two step clicks set IN then OUT
+  }
+  renderVolcaStepGrid();
+});
+document.querySelectorAll('.v-tab').forEach(t => t.addEventListener('click', () => setVTab(t.dataset.vtab)));
+document.getElementById('voc-oct-dn').addEventListener('click', () => {
+  if (volcaKbOctave > 0) { volcaKbOctave--; renderVolcaKeyboard(); }
+});
+document.getElementById('voc-oct-up').addEventListener('click', () => {
+  if (volcaKbOctave < 6) { volcaKbOctave++; renderVolcaKeyboard(); }
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SCENE SAVE / LOAD  (File System Access API)
+═══════════════════════════════════════════════════════════════════════ */
+let sceneFileHandle = null;
+let sceneName = 'untitled';
+
+function getSerializableState() {
+  const snapshot = JSON.parse(JSON.stringify(state, (key, val) => {
+    if (key === 'audioBuffer') return null;
+    return val;
+  }));
+  // global MIDI setup lives outside `state` as plain top-level variables, so
+  // it has to be folded in separately or a saved scene silently loses which
+  // devices/ports it was routed to.
+  snapshot._midi = {
+    enabled: midiEnabled,
+    outId: midiOut?.id ?? null,
+    outName: midiOut?.name ?? null,
+    inId: midiIn?.id ?? null,
+    inName: midiIn?.name ?? null,
+    followExternalClock,
+  };
+  return snapshot;
+}
+
+// Restores the global MIDI toggle/device selections saved in a scene. Device
+// ids can change between browser sessions, so matching falls back to the
+// saved device *name* if the exact id isn't found among currently connected
+// ports — the name is what actually identifies "which synth", the id is just
+// this session's handle to it.
+async function restoreMidiSettings(midi) {
+  followExternalClock = !!midi?.followExternalClock;
+  document.getElementById('ext-clock-toggle').classList.toggle('on', followExternalClock);
+  if (!midi?.enabled) return;
+
+  if (!midiAccess) await initMIDI();
+  if (!midiAccess) return; // permission denied or unsupported
+
+  midiEnabled = true;
+  document.getElementById('midi-toggle').classList.add('on');
+  document.getElementById('midi-out-select').style.display = 'inline-block';
+  document.getElementById('midi-in-select').style.display = 'inline-block';
+
+  if (midi.outId || midi.outName) {
+    const match = [...midiAccess.outputs.values()].find(o => o.id === midi.outId || o.name === midi.outName);
+    if (match) { midiOut = match; document.getElementById('midi-out-select').value = match.id; }
+  }
+  if (midi.inId || midi.inName) {
+    const match = [...midiAccess.inputs.values()].find(o => o.id === midi.inId || o.name === midi.inName);
+    if (match) {
+      if (midiIn) midiIn.onmidimessage = null;
+      midiIn = match;
+      midiIn.onmidimessage = handleMidiInMessage;
+      document.getElementById('midi-in-select').value = match.id;
+    }
+  }
+}
+
+function restoreKnobUI() {
+  document.querySelectorAll('.knob').forEach(k => {
+    const def = KNOB_DEFS[k.dataset.knob];
+    if (def) {
+      const dot = k.querySelector('.knob-dot');
+      if (dot) dot.style.setProperty('--angle', valToAngle(getPath(state, def.path), def.min, def.max) + 'deg');
+    }
+  });
+  document.querySelectorAll('.toggle-switch[data-fx]').forEach(t => {
+    if (t.dataset.fx === 'rev') t.classList.toggle('on', !!state.fx.reverb.on);
+    if (t.dataset.fx === 'del') t.classList.toggle('on', !!state.fx.delay.on);
+    if (t.dataset.fx === 'click') t.classList.toggle('on', !!state.fx.click.on);
+  });
+  const clickVolEl = document.getElementById('click-vol');
+  if (clickVolEl) clickVolEl.value = Math.round((state.fx.click.vol ?? 0.6) * 100);
+}
+
+async function sceneSave() {
+  const data = JSON.stringify(getSerializableState(), null, 2);
+  try {
+    if (!sceneFileHandle) {
+      sceneFileHandle = await window.showSaveFilePicker({
+        suggestedName: (sceneName === 'untitled' ? 'my-scene' : sceneName) + '.ppscene',
+        types: [{ description: 'PPPlayer Scene', accept: { 'application/json': ['.ppscene', '.json'] } }],
+      });
+    }
+    const writable = await sceneFileHandle.createWritable();
+    await writable.write(data);
+    await writable.close();
+    sceneName = sceneFileHandle.name.replace(/\.(ppscene|json)$/i, '');
+    const nameEl = document.getElementById('scene-name');
+    nameEl.textContent = sceneName;
+    nameEl.classList.remove('scene-flash');
+    void nameEl.offsetWidth;
+    nameEl.classList.add('scene-flash');
+  } catch(e) {
+    if (e.name !== 'AbortError') console.error('Scene save failed:', e);
+  }
+}
+
+async function sceneLoad() {
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: [{ description: 'PPPlayer Scene', accept: { 'application/json': ['.ppscene', '.json'] } }],
+      multiple: false,
+    });
+    const file = await handle.getFile();
+    const loaded = JSON.parse(await file.text());
+
+    if (state.playing || state.paused) stopPlay();
+
+    state.bpm      = loaded.bpm      ?? 120;
+    state.steps    = loaded.steps    ?? 8;
+    state.loop     = loaded.loop     ?? 'inf';
+    state.loopN    = loaded.loopN    ?? 4;
+    state.playing  = false;
+    state.paused   = false;
+    state.playhead = -1;
+    state.plTracks  = loaded.plTracks  ?? [];
+    state.seqTracks = loaded.seqTracks ?? [];
+    state.plBlocks  = loaded.plBlocks  ?? {};
+    state.seqBlocks = loaded.seqBlocks ?? {};
+    if (loaded.fx) state.fx = loaded.fx;
+
+    // Disconnect stale gain nodes
+    Object.keys(trackGains).forEach(k => {
+      try { trackGains[k].disconnect(); } catch(e) {}
+      delete trackGains[k];
+    });
+
+    setBPM(state.bpm);
+
+    document.querySelectorAll('#steps-pills .pill').forEach(p =>
+      p.classList.toggle('active', +p.dataset.steps === state.steps));
+
+    document.querySelectorAll('.loop-pill').forEach(p =>
+      p.classList.toggle('active', p.dataset.loop === state.loop));
+
+    applyFX();
+    restoreKnobUI();
+    await restoreMidiSettings(loaded._midi);
+
+    sceneFileHandle = handle;
+    sceneName = handle.name.replace(/\.(ppscene|json)$/i, '');
+    document.getElementById('scene-name').textContent = sceneName;
+
+    render();
+  } catch(e) {
+    if (e.name !== 'AbortError') console.error('Scene load failed:', e);
+  }
+}
+
+document.getElementById('btn-scene-save').addEventListener('click', sceneSave);
+// Right-click SAVE = Save As (clears handle so picker opens again)
+document.getElementById('btn-scene-save').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  sceneFileHandle = null;
+  sceneSave();
+});
+document.getElementById('btn-scene-load').addEventListener('click', sceneLoad);
+
+// Cmd/Ctrl+S → quick save
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+    e.preventDefault();
+    sceneSave();
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
    INIT
 ═══════════════════════════════════════════════════════════════════════ */
 buildLevelBars();
 render();
+commitHistory();
+
+document.getElementById('btn-undo').addEventListener('click', performUndo);
+document.getElementById('btn-redo').addEventListener('click', performRedo);
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    e.preventDefault();
+    if (e.shiftKey) performRedo(); else performUndo();
+  }
+});
+
+// A back/forward navigation can restore this page from the browser's
+// bfcache instead of re-running this script from scratch — the whole JS
+// heap (including state.playing) comes back exactly as it was frozen, which
+// can look like "playback started itself" on what the user experienced as
+// a refresh. Force a clean stopped state whenever that happens.
+window.addEventListener('pageshow', e => {
+  if (e.persisted && state.playing) stopPlay();
+});
 </script>
 </body>
 </html>
