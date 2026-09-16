@@ -105,6 +105,23 @@
     }
     .clk-pill:hover { color: var(--text-muted); border-color: var(--border-2); }
 
+    /* ── Per-track step length (polymeter) ───────────────────────── */
+    .steplen-row { display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+    .steplen-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim); }
+    .steplen-btn {
+      width: 18px; height: 18px; background: transparent; border: none;
+      color: var(--text-dim); cursor: pointer; display: flex; align-items: center;
+      justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0;
+      transition: all 0.1s; border-radius: 0;
+    }
+    .steplen-btn:hover { color: var(--text); background: var(--surface-3); }
+    .steplen-btn.steplen-reset { font-size: 10px; }
+    .steplen-btn.steplen-reset:disabled { opacity: 0.25; cursor: default; }
+    .steplen-btn.steplen-reset:disabled:hover { color: var(--text-dim); background: transparent; }
+    .steplen-val { min-width: 20px; text-align: center; font-size: 12px; font-weight: 700; color: var(--text); }
+    .steplen-val.inherit { color: var(--text-dim); font-weight: 500; }
+    .steplen-val.queued { color: #f59e0b; animation: queuedpulse 1s ease-in-out infinite; }
+
     /* BPM */
     .bpm-wrap { display: flex; align-items: center; gap: 8px; }
     .click-wrap { display: flex; align-items: center; gap: 8px; }
@@ -357,6 +374,9 @@
     .voc-grid-step.drag-over { background: rgba(91,91,214,0.12); }
     .voc-grid-step.vg-filled { cursor: grab; }
     .voc-grid-step.vg-filled:active { cursor: grabbing; }
+    /* Beyond a track's own loop length (polymeter) — still editable, just
+       visually marked as outside the currently-playing cycle. */
+    .step-block.outside-loop, .voc-grid-step.outside-loop { opacity: 0.35; }
 
     /* ── Bottom bar ────────────────────────────────────────────────── */
     .bottom-bar {
@@ -751,7 +771,7 @@
   <div class="header-section">
     <div class="logo-wrap">
       <div class="logo">PPPLAYER</div>
-      <span class="app-version" id="app-version" title="App version">v2.0</span>
+      <span class="app-version" id="app-version" title="App version">v3.0</span>
     </div>
   </div>
 
@@ -1106,14 +1126,19 @@ const state = {
   playing: false,
   paused:  false,
   playhead: -1,
+  // Per-track step position while playing, keyed by track index — mirrors
+  // `playhead` above but independently for each track once tracks can have
+  // their own loop length (see `trackCursors`/`effTrackSteps`). Serialized
+  // like the rest of `state`, but always reset on play/stop.
+  trackPlayheads: {},
   plTracks: [
     { id:0, name:'PLAYLIST 1', muted:false, solo:false, vol:75 },
   ],
   seqTracks: [
-    { id:0, name:'TRACK 1', muted:false, solo:false, vol:85 },
-    { id:1, name:'TRACK 2', muted:false, solo:false, vol:75 },
-    { id:2, name:'TRACK 3', muted:false, solo:false, vol:70 },
-    { id:3, name:'TRACK 4', muted:false, solo:false, vol:80 },
+    { id:0, name:'TRACK 1', muted:false, solo:false, vol:85, steps:null },
+    { id:1, name:'TRACK 2', muted:false, solo:false, vol:75, steps:null },
+    { id:2, name:'TRACK 3', muted:false, solo:false, vol:70, steps:null },
+    { id:3, name:'TRACK 4', muted:false, solo:false, vol:80, steps:null },
   ],
   plBlocks: { 0: {} },
   seqBlocks: {
@@ -1240,6 +1265,16 @@ function pasteTrackSequence(fromTi, toTi) {
 }
 const trackGains = {};
 let sequence = null, loopPassCount = 0, seqTickCounter = 0;
+// Per-track playback position — runtime-only, never serialized (rebuilt
+// fresh by startSequencer() on every play). `trackCursors[ti]` is
+// `{cursor}`: that track's own step index, wrapping at its own effective
+// length instead of the shared `state.steps` (see effTrackSteps/
+// advanceTrackCursor). `pendingTrackLenChange[ti]` holds a queued
+// step-length change for a track (see setTrackSteps), applied by the
+// engine the instant that track's own cursor wraps. `appliedLenChangeThisTick`
+// collects which tracks just had a queued change applied on the current
+// tick, so the engine loop knows when it needs to re-render/commit.
+let trackCursors = {}, pendingTrackLenChange = {}, appliedLenChangeThisTick = [];
 
 function genKick(ctx) {
   const sr=ctx.sampleRate,len=sr*0.55,buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
@@ -1303,6 +1338,12 @@ function applyFX() {
 /* ═══════════════════════════════════════════════════════════════════════
    SEQUENCER
 ═══════════════════════════════════════════════════════════════════════ */
+// A track's own loop length, or the global default if it hasn't been given
+// one of its own (`tr.steps === null`, the default for every track today).
+function effTrackSteps(tr) {
+  return (tr.steps != null && tr.steps > 0) ? tr.steps : state.steps;
+}
+
 // Actions queued here apply at the top of the next loop pass instead of
 // instantly — used for anything that would otherwise glitch/restart the
 // sequencer mid-phrase (changing step count, switching which variant of an
@@ -1341,18 +1382,61 @@ function activateInstrumentVariant(ti) {
   }
 }
 
+// Sets a track's own loop length (null = inherit the global state.steps).
+// While playing, this can't apply instantly without a glitch — every other
+// track keeps running on its own cursor, so there's no single "next loop"
+// to restart into the way queueAtLoopBoundary works. Instead the change is
+// queued and consumed by advanceTrackCursor() the moment THIS track's own
+// cursor wraps back to 0, landing exactly at the top of its own next cycle
+// without disturbing any other track's phase. Deliberately never calls
+// startSequencer() — that would reset every track's cursor, producing
+// exactly the glitch this function exists to avoid.
+function setTrackSteps(ti, newLenOrNull) {
+  const tr = state.seqTracks[ti];
+  if (!tr) return;
+  if (!state.playing) {
+    tr.steps = newLenOrNull;
+    render();
+    commitHistory();
+    return;
+  }
+  pendingTrackLenChange[ti] = newLenOrNull;
+  render();
+}
+
 function startSequencer() {
   loopPassCount = 0;
   seqTickCounter = 0;
+  trackCursors = {};
+  pendingTrackLenChange = {};
+  state.seqTracks.forEach((_, ti) => { trackCursors[ti] = { cursor: 0 }; });
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   Tone.Transport.cancel();
   Tone.Transport.bpm.value = state.bpm;
-  const steps = Array.from({length:state.steps},(_,i)=>i);
-  sequence = new Tone.Sequence((time,step) => {
+  // A Tone.Loop (rather than a fixed-length Tone.Sequence) so each track can
+  // keep its own step cursor/length instead of all tracks sharing one
+  // built-in index — see playStep(). `globalStep` below still exists purely
+  // to anchor the GLOBAL loop-boundary bookkeeping (stop-after-N-loops, the
+  // STEPS-pill/instrument-variant queue) to the master bar, independent of
+  // any individual track's own length.
+  sequence = new Tone.Loop((time) => {
+    const tick = seqTickCounter++;
+    const globalStep = tick % state.steps;
+    appliedLenChangeThisTick = [];
+    const stepMap = playStep(time, tick);
+    const justApplied = appliedLenChangeThisTick;
     const delay = Math.max(0,(time-Tone.context.rawContext.currentTime)*1000);
-    setTimeout(()=>{ state.playhead=step; updatePlayheadCells(); updateVolcaOverlayPlayhead(); }, delay);
-    playStep(time,step,seqTickCounter++);
-    if (step===state.steps-1) {
+    setTimeout(()=>{
+      state.playhead = globalStep;
+      Object.assign(state.trackPlayheads, stepMap);
+      updatePlayheadCells();
+      updateVolcaOverlayPlayhead();
+      // A queued per-track length change just landed — re-render (so any
+      // "queued" indicator clears) and commit it to undo/redo history now
+      // that it's actually applied, not when it was merely requested.
+      if (justApplied.length) { render(); commitHistory(); }
+    }, delay);
+    if (globalStep===state.steps-1) {
       loopPassCount++;
       const limit = state.loop==='1'?1:(state.loop==='n'?state.loopN:Infinity);
       if (loopPassCount>=limit) Tone.Transport.scheduleOnce(()=>finishPlayback(),'+16n');
@@ -1362,8 +1446,7 @@ function startSequencer() {
         Tone.Transport.scheduleOnce(() => { actions.forEach(fn => fn()); },'+16n');
       }
     }
-  }, steps, '16n');
-  sequence.loop = true;
+  }, '16n');
   sequence.start(0);
   Tone.Transport.start('+0.05');
 }
@@ -1413,53 +1496,82 @@ function playMidiNote(track, block, time, ti) {
   }
 }
 
-function playStep(time,step,tick) {
+// Advances a track's own cursor by one step, wrapping at that track's own
+// effective length (not the global state.steps) — this is what lets tracks
+// loop independently. A queued length change (see setTrackSteps) is applied
+// exactly at the moment the track's cursor wraps, so it lands cleanly at
+// the top of that track's own next cycle regardless of what any other
+// track or the global bar is doing.
+function advanceTrackCursor(ti, cur) {
+  const effLen = effTrackSteps(state.seqTracks[ti]);
+  const wrapped = (cur.cursor + 1 >= effLen);
+  cur.cursor = wrapped ? 0 : cur.cursor + 1;
+  if (wrapped && pendingTrackLenChange[ti] !== undefined) {
+    state.seqTracks[ti].steps = pendingTrackLenChange[ti];
+    delete pendingTrackLenChange[ti];
+    appliedLenChangeThisTick.push(ti);
+  }
+}
+
+function playStep(time,tick) {
   const anySolo = state.seqTracks.some(t=>t.solo);
   const ctx = Tone.context.rawContext;
   const stepSec = 60 / (state.bpm * 4);
+  const stepMap = {};
   state.seqTracks.forEach((track,ti) => {
-    if (track.muted) return;
-    if (anySolo && !track.solo) return;
+    const cur = trackCursors[ti] || (trackCursors[ti] = { cursor: 0 });
+    const effLen = effTrackSteps(track);
+    if (cur.cursor >= effLen) cur.cursor = 0;
+    // Mute/solo must only gate the audible/MIDI trigger below — the cursor
+    // still has to advance every tick regardless, or a muted track's
+    // position would silently drift and jump out of phase on unmute.
+    const audible = !track.muted && !(anySolo && !track.solo);
 
     if (track.type === 'volca-bass' || track.type === '0coast') {
       const div = track.clockDiv || 'x1';
       const blocks = state.seqBlocks[ti] || {};
+      const fireOne = (offsetSec) => {
+        stepMap[ti] = cur.cursor;
+        if (audible && blocks[cur.cursor]) playMidiNote(track, blocks[cur.cursor], time + offsetSec, ti);
+        advanceTrackCursor(ti, cur);
+      };
       if (div === 'x4') {
         if (tick % 4 !== 0) return;
-        const s = Math.floor(tick / 4) % state.steps;
-        if (blocks[s]) playMidiNote(track, blocks[s], time, ti);
+        fireOne(0);
       } else if (div === 'x2') {
         if (tick % 2 !== 0) return;
-        const s = Math.floor(tick / 2) % state.steps;
-        if (blocks[s]) playMidiNote(track, blocks[s], time, ti);
+        fireOne(0);
       } else if (div === '2x') {
-        for (let i = 0; i < 2; i++) {
-          const s = (step * 2 + i) % state.steps;
-          if (blocks[s]) playMidiNote(track, blocks[s], time + stepSec * i * 0.5, ti);
-        }
+        fireOne(0);
+        fireOne(stepSec * 0.5);
       } else if (div === '4x') {
-        for (let i = 0; i < 4; i++) {
-          const s = (step * 4 + i) % state.steps;
-          if (blocks[s]) playMidiNote(track, blocks[s], time + stepSec * i * 0.25, ti);
-        }
+        fireOne(0);
+        fireOne(stepSec * 0.25);
+        fireOne(stepSec * 0.5);
+        fireOne(stepSec * 0.75);
       } else {
-        if (blocks[step]) playMidiNote(track, blocks[step], time, ti);
+        fireOne(0);
       }
       return;
     }
 
-    const block = (state.seqBlocks[ti]||{})[step];
-    if (!block) return;
-    if (!block.audioBuffer) return;
-    ensureTrackGain(ti);
-    const src = ctx.createBufferSource();
-    src.buffer = block.audioBuffer;
-    src.connect(trackGains[ti].input);
-    const dur    = block.audioBuffer.duration;
-    const offset = (block.regionStart??0)*dur;
-    const length = ((block.regionEnd??1)-(block.regionStart??0))*dur;
-    src.start(time,offset,length);
+    stepMap[ti] = cur.cursor;
+    if (audible) {
+      const block = (state.seqBlocks[ti]||{})[cur.cursor];
+      if (block && block.audioBuffer) {
+        ensureTrackGain(ti);
+        const src = ctx.createBufferSource();
+        src.buffer = block.audioBuffer;
+        src.connect(trackGains[ti].input);
+        const dur    = block.audioBuffer.duration;
+        const offset = (block.regionStart??0)*dur;
+        const length = ((block.regionEnd??1)-(block.regionStart??0))*dur;
+        src.start(time,offset,length);
+      }
+    }
+    advanceTrackCursor(ti, cur);
   });
+  return stepMap;
 }
 
 function finishPlayback() {
@@ -1470,6 +1582,9 @@ function finishPlayback() {
   state.playing  = false;
   state.paused   = false;
   state.playhead = -1;
+  state.trackPlayheads = {};
+  trackCursors = {};
+  pendingTrackLenChange = {};
   document.getElementById('btn-play').classList.remove('play-active');
   document.getElementById('btn-pause').classList.remove('play-active');
   render();
@@ -1735,14 +1850,15 @@ function flashActivity(ti) {
 // so playing along on an external controller (e.g. an OP-Z) builds the pattern
 // live while the loop repeats, overdub-style — untouched steps are left alone.
 function captureLiveNote(ti, note, velocity) {
-  if (ti === null || !state.playing || state.playhead < 0) return;
+  if (ti === null || !state.playing) return;
+  const si = state.trackPlayheads[ti];
+  if (si == null) return; // this track hasn't ticked yet (e.g. the instant after Play)
   const tr = state.seqTracks[ti];
   if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
-  if (tr.punchEnabled && (state.playhead < tr.punchIn || state.playhead > tr.punchOut)) return;
+  if (tr.punchEnabled && (si < tr.punchIn || si > tr.punchOut)) return;
   const isCoast   = tr.type === '0coast';
   const blockType = isCoast ? 'coast-note' : 'volca-note';
   const slideKey  = isCoast ? 'portamento' : 'slide';
-  const si = state.playhead;
   if (!state.seqBlocks[ti]) state.seqBlocks[ti] = {};
   const prev = state.seqBlocks[ti][si];
   state.seqBlocks[ti][si] = { type: blockType, note, velocity, [slideKey]: prev ? (prev[slideKey]||false) : false };
@@ -1922,6 +2038,7 @@ async function startPlay() {
   if (debugMonitorOn) debugLogLine('▶ PLAY START');
   state.playing  = true;
   state.playhead = 0;
+  state.trackPlayheads = {};
   document.getElementById('btn-play').classList.add('play-active');
   document.getElementById('btn-pause').classList.remove('play-active');
   startSequencer();
@@ -1972,6 +2089,9 @@ function stopPlay() {
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   stopAllRunners();
   state.playing=false; state.paused=false; state.playhead=-1;
+  state.trackPlayheads = {};
+  trackCursors = {};
+  pendingTrackLenChange = {};
   document.getElementById('btn-play').classList.remove('play-active');
   document.getElementById('btn-pause').classList.remove('play-active');
   render();
@@ -2077,7 +2197,7 @@ document.getElementById('btn-remove-pl-track').addEventListener('click', () => {
 document.getElementById('btn-add-seq-track').addEventListener('click', () => {
   if (state.seqTracks.length>=16) return;
   const id = state.seqTracks.length;
-  state.seqTracks.push({id, name:`TRACK ${id+1}`, muted:false, solo:false, vol:75});
+  state.seqTracks.push({id, name:`TRACK ${id+1}`, muted:false, solo:false, vol:75, steps:null});
   if (audioReady) ensureTrackGain(id);
   render();
   commitHistory();
@@ -2091,7 +2211,7 @@ document.getElementById('btn-add-volca-track').addEventListener('click', () => {
   // until the user explicitly switches.
   const isVariant = state.seqTracks.some(t => t.type === 'volca-bass');
   state.seqTracks.push({
-    id, name:'VOLCA BASS', type:'volca-bass', muted:isVariant, solo:false, vol:100,
+    id, name:'VOLCA BASS', type:'volca-bass', muted:isVariant, solo:false, vol:100, steps:null,
     midiChannel:1, midiOutputId:null, clockDiv:'x1',
     punchEnabled:false, punchIn:null, punchOut:null,
     params:{ slideTime:0, expression:100, gateTime:64, octave:64,
@@ -2106,7 +2226,7 @@ document.getElementById('btn-add-coast-track').addEventListener('click', () => {
   const id = state.seqTracks.length;
   const isVariant = state.seqTracks.some(t => t.type === '0coast');
   state.seqTracks.push({
-    id, name:'0-COAST', type:'0coast', muted:isVariant, solo:false, vol:100,
+    id, name:'0-COAST', type:'0coast', muted:isVariant, solo:false, vol:100, steps:null,
     midiChannel:2, midiOutputId:null, clockDiv:'x1',
     punchEnabled:false, punchIn:null, punchOut:null,
     params:{ portamentoTime:0, portamentoOn:0, midiClock:0 }
@@ -2122,6 +2242,9 @@ document.getElementById('btn-remove-seq-track').addEventListener('click', () => 
   if (trackGains[ti]) { trackGains[ti].dispose(); delete trackGains[ti]; }
   if (liveArmedTi === ti) liveArmedTi = null;
   if (copySourceTi === ti) copySourceTi = null;
+  delete state.trackPlayheads[ti];
+  delete trackCursors[ti];
+  delete pendingTrackLenChange[ti];
   render();
   commitHistory();
 });
@@ -2164,6 +2287,22 @@ document.getElementById('seq-zone').addEventListener('click', e => {
   if (photoBtn) { handlePhotoClick(+photoBtn.dataset.photoTi); return; }
   const clkBtn = e.target.closest('[data-clk-ti]');
   if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; if (state.playing) startTrackClocks(); render(); commitHistory(); return; }
+  const stepDec   = e.target.closest('[data-steplen-dec]');
+  const stepInc   = e.target.closest('[data-steplen-inc]');
+  const stepReset = e.target.closest('[data-steplen-reset]');
+  if (stepDec || stepInc || stepReset) {
+    const btn = stepDec || stepInc || stepReset;
+    const ti  = +(stepDec ? btn.dataset.steplenDec : stepInc ? btn.dataset.steplenInc : btn.dataset.steplenReset);
+    const tr  = state.seqTracks[ti];
+    if (stepReset) {
+      setTrackSteps(ti, null);
+    } else {
+      const current = tr.steps ?? effTrackSteps(tr);
+      const next = current + (stepDec ? -1 : 1);
+      setTrackSteps(ti, Math.max(1, Math.min(48, next)));
+    }
+    return;
+  }
   const liveArmBtn = e.target.closest('[data-live-arm-ti]');
   if (liveArmBtn) {
     const ti = +liveArmBtn.dataset.liveArmTi;
@@ -2219,6 +2358,18 @@ function deleteSeqTrack(ti) {
   const reindexed = new Set();
   pendingActivations.forEach(i => { if (i !== ti) reindexed.add(i > ti ? i - 1 : i); });
   pendingActivations = reindexed;
+  const reindexMap = (map) => {
+    const out = {};
+    Object.entries(map).forEach(([k, v]) => {
+      const idx = parseInt(k, 10);
+      if (idx === ti) return;
+      out[idx > ti ? idx - 1 : idx] = v;
+    });
+    return out;
+  };
+  state.trackPlayheads = reindexMap(state.trackPlayheads);
+  trackCursors = reindexMap(trackCursors);
+  pendingTrackLenChange = reindexMap(pendingTrackLenChange);
   if (selectedStep && selectedStep.zone==='seq') {
     if (selectedStep.ti === ti) selectedStep = null;
     else if (selectedStep.ti > ti) selectedStep = {...selectedStep, ti: selectedStep.ti - 1};
@@ -2784,14 +2935,15 @@ function deleteSelectedStep() {
   commitHistory();
 }
 
-function makeBlockEl(zone, ti, si, bl, colIdx, isActive) {
+function makeBlockEl(zone, ti, si, bl, colIdx, isActive, outsideLoop) {
   const col = COLORS[colIdx];
   const el  = document.createElement('div');
   el.className = 'step-block'
     + (bl ? ' filled' : '')
     + (si%4===0 ? ' group-start' : '')
     + (isActive && bl ? ' playhead' : '') // empty cells never show a playback highlight
-    + (isStepSelected(zone,ti,si) ? ' selected' : '');
+    + (isStepSelected(zone,ti,si) ? ' selected' : '')
+    + (outsideLoop ? ' outside-loop' : '');
 
   if (bl) {
     el.style.setProperty('--acc', col.hex);
@@ -2848,12 +3000,30 @@ function renderPlZone() {
   });
 }
 
+// Per-track step-length stepper markup, shared by both track-row branches
+// of renderSeqZone() below.
+function steplenRowHtml(ti) {
+  const tr = state.seqTracks[ti];
+  const isQueued = pendingTrackLenChange[ti] !== undefined;
+  const isInherit = tr.steps == null;
+  const displayVal = isInherit ? effTrackSteps(tr) : tr.steps;
+  return `
+        <div class="steplen-row">
+          <span class="steplen-lbl">LEN</span>
+          <button class="steplen-btn" data-steplen-dec="${ti}" title="Shorten this track's own loop">–</button>
+          <span class="steplen-val${isInherit?' inherit':''}${isQueued?' queued':''}" title="${isInherit?'Following the global STEPS':"This track has its own loop length"}${isQueued?' (queued — applies at the end of its current loop)':''}">${displayVal}</span>
+          <button class="steplen-btn" data-steplen-inc="${ti}" title="Lengthen this track's own loop">+</button>
+          <button class="steplen-btn steplen-reset" data-steplen-reset="${ti}" title="Reset to the global STEPS length" ${isInherit?'disabled':''}>⟲</button>
+        </div>`;
+}
+
 function renderSeqZone() {
   const z=document.getElementById('seq-zone');
   z.innerHTML='';
+  const maxSteps = Math.max(state.steps, ...state.seqTracks.map(t => t.steps || 0));
   // Ruler
   const ruler=document.createElement('div');ruler.className='step-ruler';
-  for(let s=0;s<state.steps;s++){
+  for(let s=0;s<maxSteps;s++){
     const n=document.createElement('div');n.className='step-num'+(s%4===0?' bar':'');
     n.textContent=s%4===0?(s/4+1):'';ruler.appendChild(n);
   }
@@ -2862,6 +3032,7 @@ function renderSeqZone() {
     const colIdx=ti%COLORS.length;
     const col=COLORS[colIdx];
     const row=document.createElement('div');row.className='track-row';
+    const effLen = effTrackSteps(tr);
 
     if (tr.type==='volca-bass' || tr.type==='0coast') {
       const isCoast = tr.type==='0coast';
@@ -2888,14 +3059,14 @@ function renderSeqZone() {
           const lbl = v==='x4'?'÷4':v==='x2'?'÷2':v==='x1'?'×1':v==='2x'?'×2':'×4';
           const active = (tr.clockDiv||'x1')===v;
           return `<button class="clk-pill" data-clk-ti="${ti}" data-clk-val="${v}" ${active?`style="border-color:${accentHex};color:${accentHex};background:${accentHex}20"`:''} title="Step rate ${lbl}">${lbl}</button>`;
-        }).join('')}</div>`;
+        }).join('')}</div>${steplenRowHtml(ti)}`;
       row.appendChild(ctrl);
-      for(let s=0;s<state.steps;s++){
+      for(let s=0;s<maxSteps;s++){
         const bl=(state.seqBlocks[ti]||{})[s];
-        const isPlay=state.playhead===s;
+        const isPlay=state.trackPlayheads[ti]===s;
         const cell=document.createElement('div');
         cell.className='voc-grid-step'+(s%4===0?' vg-group':'')+(bl?' vg-filled':'')+(isPlay&&bl?' vg-playing':'')
-          +(isStepSelected('seq',ti,s)?' selected':'');
+          +(isStepSelected('seq',ti,s)?' selected':'')+(s>=effLen?' outside-loop':'');
         cell.dataset.zone='seq'; cell.dataset.ti = ti; cell.dataset.si = s;
         if (bl) {
           cell.style.setProperty('--acc', accentHex);
@@ -2923,15 +3094,15 @@ function renderSeqZone() {
         <button class="icon-btn photo-track-btn${tr.photoRef?' has-photo':''}" data-photo-ti="${ti}" ${tr.photoRef?`style="background-image:url('${tr.photoRef}')" title="View reference photo"`:'title="Add reference photo"'}>${tr.photoRef?'':'📷'}</button>
         <button class="icon-btn${copySourceTi===ti?' on':''}" data-copy-ti="${ti}" title="Copy this track's sequence to another track">⎘</button>
         <button class="icon-btn" data-delete-ti="${ti}" title="Delete this track">✕</button>
-      </div>
+      </div>${steplenRowHtml(ti)}
       <div class="vol-track" data-seq-vol="${ti}">
         <div class="vol-fill" id="svf${ti}" data-hex="${col.hex}" style="width:${tr.vol/2}%;background:${tr.vol>100?col.hex+'cc':col.hex+'88'}"></div>
       </div>`;
     row.appendChild(ctrl);
-    for(let s=0;s<state.steps;s++){
+    for(let s=0;s<maxSteps;s++){
       const bl=(state.seqBlocks[ti]||{})[s];
-      const isActive=state.playhead===s;
-      row.appendChild(makeBlockEl('seq',ti,s,bl,colIdx,isActive));
+      const isActive=state.trackPlayheads[ti]===s;
+      row.appendChild(makeBlockEl('seq',ti,s,bl,colIdx,isActive,s>=effLen));
     }
     z.appendChild(row);
   });
@@ -2946,18 +3117,18 @@ renderSeqZone = withRenderTiming(renderSeqZone);
 // already-rendered cells avoids destroying/recreating any DOM during playback.
 function updatePlayheadCells() {
   document.querySelectorAll('#seq-zone .voc-grid-step[data-si]').forEach(el => {
-    const isPlay = parseInt(el.dataset.si, 10) === state.playhead;
+    const isPlay = parseInt(el.dataset.si, 10) === state.trackPlayheads[+el.dataset.ti];
     el.classList.toggle('vg-playing', isPlay && el.classList.contains('vg-filled'));
   });
   document.querySelectorAll('#seq-zone .step-block[data-zone="seq"]').forEach(el => {
-    const isPlay = parseInt(el.dataset.si, 10) === state.playhead;
+    const isPlay = parseInt(el.dataset.si, 10) === state.trackPlayheads[+el.dataset.ti];
     el.classList.toggle('playhead', isPlay && el.classList.contains('filled'));
   });
 }
 function updateVolcaOverlayPlayhead() {
   if (volcaOpenTi === null) return;
   document.querySelectorAll('.voc-step-unit[data-step]').forEach(el => {
-    const isPlay = parseInt(el.dataset.step, 10) === state.playhead && state.playing;
+    const isPlay = parseInt(el.dataset.step, 10) === state.trackPlayheads[volcaOpenTi] && state.playing;
     el.classList.toggle('playing', isPlay && el.classList.contains('has-note'));
   });
 }
@@ -3250,7 +3421,7 @@ function renderVolcaStepGrid() {
   const slideTitleOn  = isCoast ? 'Portamento ON — click to toggle' : 'Slide ON — click to toggle';
   const slideTitleOff = isCoast ? 'Portamento OFF — click to toggle' : 'Slide OFF — click to toggle';
   const blocks = state.seqBlocks[volcaOpenTi] || {};
-  const steps  = Math.min(state.steps, 16);
+  const steps  = Math.min(effTrackSteps(tr), 16);
 
   [0, 1].forEach(rowIdx => {
     const rowEl = document.getElementById('voc-row-' + rowIdx);
@@ -3260,7 +3431,7 @@ function renderVolcaStepGrid() {
       const bl     = blocks[s];
       const vel    = bl ? (bl.velocity ?? 100) : 0;
       const isSel  = volcaRecMode === 'step' && volcaStepSel === s;
-      const isPlay = state.playhead === s && state.playing && !!bl;
+      const isPlay = state.trackPlayheads[volcaOpenTi] === s && state.playing && !!bl;
       const inPunchRange = tr.punchEnabled && s >= tr.punchIn && s <= tr.punchOut;
 
       const unit = document.createElement('div');
@@ -3417,7 +3588,7 @@ function vocKeyOn(note) {
     if (!state.seqBlocks[volcaOpenTi]) state.seqBlocks[volcaOpenTi] = {};
     const prev = state.seqBlocks[volcaOpenTi][si];
     state.seqBlocks[volcaOpenTi][si] = { type:blockType, note, velocity: prev ? (prev.velocity ?? 100) : 100, [slideKey]: prev ? (prev[slideKey]||false) : false };
-    volcaStepSel = Math.min(volcaStepSel + 1, Math.min(state.steps, 16) - 1);
+    volcaStepSel = Math.min(volcaStepSel + 1, Math.min(effTrackSteps(tr), 16) - 1);
     renderVolcaStepGrid();
     renderSeqZone();
     commitHistory();
@@ -3597,10 +3768,11 @@ function importMidiToTrack(ti, arrayBuffer) {
   const slideKey  = isCoast ? 'portamento' : 'slide';
   const newBlocks = {};
   let dropped = 0;
+  const effLen = effTrackSteps(tr);
 
   parsed.notes.filter(n => n.on).forEach(n => {
     const step = Math.round(n.tick / stepTicks);
-    if (step < 0 || step >= state.steps) { dropped++; return; }
+    if (step < 0 || step >= effLen) { dropped++; return; }
     newBlocks[step] = { type: blockType, note: n.note, velocity: n.velocity, [slideKey]: false };
   });
 
@@ -3608,7 +3780,7 @@ function importMidiToTrack(ti, arrayBuffer) {
   render();
   if (volcaOpenTi === ti) renderVolcaStepGrid();
   commitHistory();
-  if (dropped) alert(`Imported. ${dropped} note(s) fell outside the current ${state.steps}-step grid and were skipped.`);
+  if (dropped) alert(`Imported. ${dropped} note(s) fell outside this track's current ${effLen}-step loop and were skipped.`);
 }
 
 document.getElementById('midi-file-input').addEventListener('change', e => {
@@ -3635,7 +3807,7 @@ document.addEventListener('keydown', e => {
   if (!document.getElementById('volca-ov-bg').classList.contains('open')) return;
   if (e.target.tagName === 'INPUT') return;
   const ki = VOC_STEP_KEYS.indexOf(e.key.toLowerCase());
-  if (ki !== -1 && ki < Math.min(state.steps, 16)) {
+  if (ki !== -1 && ki < Math.min(effTrackSteps(state.seqTracks[volcaOpenTi]), 16)) {
     e.preventDefault(); e.stopPropagation();
     volcaStepSel = ki;
     renderVolcaStepGrid();
@@ -3819,6 +3991,7 @@ async function sceneLoad() {
     state.playing  = false;
     state.paused   = false;
     state.playhead = -1;
+    state.trackPlayheads = {};
     state.plTracks  = loaded.plTracks  ?? [];
     state.seqTracks = loaded.seqTracks ?? [];
     state.plBlocks  = loaded.plBlocks  ?? {};
