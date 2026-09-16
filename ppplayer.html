@@ -107,7 +107,13 @@
 
     /* ── Per-track step length (polymeter) ───────────────────────── */
     .steplen-row { display: flex; align-items: center; gap: 4px; padding: 0 4px; }
-    .steplen-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim); }
+    .steplen-arm {
+      background: transparent; border: none; color: var(--text-dim);
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em; cursor: pointer;
+      padding: 2px 4px; border-radius: 0; transition: all 0.1s;
+    }
+    .steplen-arm:hover { color: var(--text-muted); background: var(--surface-3); }
+    .steplen-arm.armed { color: #fff; background: var(--accent); }
     .steplen-btn {
       width: 18px; height: 18px; background: transparent; border: none;
       color: var(--text-dim); cursor: pointer; display: flex; align-items: center;
@@ -238,7 +244,21 @@
     /* Track row */
     .track-row {
       display: flex; align-items: stretch; gap: 3px; min-height: 44px; width: 100%;
+      position: relative;
     }
+    /* Draggable loop-region outline (polymeter) — absolutely positioned over
+       a track's own active step cells, only shown for the currently-armed
+       track (see lenArmedTi). */
+    .loop-region-outline {
+      position: absolute; top: 0; bottom: 0; box-sizing: border-box;
+      border: 2px solid; cursor: grab; z-index: 5; background: transparent;
+    }
+    .loop-region-outline:active { cursor: grabbing; }
+    .loop-region-handle {
+      position: absolute; top: 0; bottom: 0; width: 12px; cursor: ew-resize;
+    }
+    .loop-region-handle-left  { left: -6px; }
+    .loop-region-handle-right { right: -6px; }
     /* Seq rows stretch to fill available zone height */
     #seq-zone { flex: 1; display: flex; flex-direction: column; }
     #seq-zone .track-row { flex: 1; }
@@ -1135,10 +1155,10 @@ const state = {
     { id:0, name:'PLAYLIST 1', muted:false, solo:false, vol:75 },
   ],
   seqTracks: [
-    { id:0, name:'TRACK 1', muted:false, solo:false, vol:85, steps:null },
-    { id:1, name:'TRACK 2', muted:false, solo:false, vol:75, steps:null },
-    { id:2, name:'TRACK 3', muted:false, solo:false, vol:70, steps:null },
-    { id:3, name:'TRACK 4', muted:false, solo:false, vol:80, steps:null },
+    { id:0, name:'TRACK 1', muted:false, solo:false, vol:85, steps:null, loopStart:0 },
+    { id:1, name:'TRACK 2', muted:false, solo:false, vol:75, steps:null, loopStart:0 },
+    { id:2, name:'TRACK 3', muted:false, solo:false, vol:70, steps:null, loopStart:0 },
+    { id:3, name:'TRACK 4', muted:false, solo:false, vol:80, steps:null, loopStart:0 },
   ],
   plBlocks: { 0: {} },
   seqBlocks: {
@@ -1230,6 +1250,12 @@ let midiAccess=null, midiOut=null, midiIn=null, midiClockLoop=null, midiEnabled=
 let liveArmedTi = null;
 let followExternalClock = false;
 let copySourceTi = null;
+// Which track's loop-region outline is currently shown/draggable on the
+// main grid (only one at a time, like liveArmedTi). dragPreview holds the
+// live in-progress {ti,start,len} while the outline is being dragged, so
+// renderSeqZone() can show it without touching real track state until drop.
+let lenArmedTi = null;
+let dragPreview = null;
 
 // ── Track-to-track sequence copy ────────────────────────────────────────
 function isMidiTrackType(tr) { return tr.type === 'volca-bass' || tr.type === '0coast'; }
@@ -1343,6 +1369,11 @@ function applyFX() {
 function effTrackSteps(tr) {
   return (tr.steps != null && tr.steps > 0) ? tr.steps : state.steps;
 }
+// Which absolute step a track's own loop begins at (0 = starts at step 1,
+// same as every track before loop-region editing existed).
+function effLoopStart(tr) {
+  return tr.loopStart ?? 0;
+}
 
 // Actions queued here apply at the top of the next loop pass instead of
 // instantly — used for anything that would otherwise glitch/restart the
@@ -1382,26 +1413,39 @@ function activateInstrumentVariant(ti) {
   }
 }
 
-// Sets a track's own loop length (null = inherit the global state.steps).
-// While playing, this can't apply instantly without a glitch — every other
-// track keeps running on its own cursor, so there's no single "next loop"
-// to restart into the way queueAtLoopBoundary works. Instead the change is
-// queued and consumed by advanceTrackCursor() the moment THIS track's own
-// cursor wraps back to 0, landing exactly at the top of its own next cycle
-// without disturbing any other track's phase. Deliberately never calls
+// Sets a track's own loop region — length (null = inherit the global
+// state.steps) and the absolute step it starts at. While playing, this
+// can't apply instantly without a glitch — every other track keeps running
+// on its own cursor, so there's no single "next loop" to restart into the
+// way queueAtLoopBoundary works. Instead the change is queued and consumed
+// by advanceTrackCursor() the moment THIS track's own cursor wraps back to
+// its start, landing exactly at the top of its own next cycle without
+// disturbing any other track's phase. Deliberately never calls
 // startSequencer() — that would reset every track's cursor, producing
 // exactly the glitch this function exists to avoid.
-function setTrackSteps(ti, newLenOrNull) {
+function setTrackLoop(ti, { steps, loopStart }) {
   const tr = state.seqTracks[ti];
   if (!tr) return;
+  const newStart = Math.max(0, loopStart ?? 0);
   if (!state.playing) {
-    tr.steps = newLenOrNull;
+    tr.steps = steps;
+    tr.loopStart = newStart;
     render();
     commitHistory();
     return;
   }
-  pendingTrackLenChange[ti] = newLenOrNull;
+  pendingTrackLenChange[ti] = { steps, loopStart: newStart };
   render();
+}
+// Convenience wrapper used by anything that only wants to change a track's
+// length while leaving its current loop start untouched.
+function setTrackSteps(ti, newLenOrNull) {
+  const tr = state.seqTracks[ti];
+  if (!tr) return;
+  setTrackLoop(ti, { steps: newLenOrNull, loopStart: effLoopStart(tr) });
+}
+function resetTrackLoop(ti) {
+  setTrackLoop(ti, { steps: null, loopStart: 0 });
 }
 
 function startSequencer() {
@@ -1409,7 +1453,7 @@ function startSequencer() {
   seqTickCounter = 0;
   trackCursors = {};
   pendingTrackLenChange = {};
-  state.seqTracks.forEach((_, ti) => { trackCursors[ti] = { cursor: 0 }; });
+  state.seqTracks.forEach((tr, ti) => { trackCursors[ti] = { cursor: effLoopStart(tr) }; });
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   Tone.Transport.cancel();
   Tone.Transport.bpm.value = state.bpm;
@@ -1496,19 +1540,25 @@ function playMidiNote(track, block, time, ti) {
   }
 }
 
-// Advances a track's own cursor by one step, wrapping at that track's own
-// effective length (not the global state.steps) — this is what lets tracks
-// loop independently. A queued length change (see setTrackSteps) is applied
-// exactly at the moment the track's cursor wraps, so it lands cleanly at
-// the top of that track's own next cycle regardless of what any other
-// track or the global bar is doing.
+// Advances a track's own cursor by one step, wrapping back to that track's
+// own loop start once it reaches the end of its own effective length (not
+// the global state.steps) — this is what lets tracks loop independently,
+// each over its own [loopStart, loopStart+length) window. A queued loop
+// change (see setTrackLoop) is applied exactly at the moment the track's
+// cursor wraps, so it lands cleanly at the top of that track's own next
+// cycle regardless of what any other track or the global bar is doing.
 function advanceTrackCursor(ti, cur) {
-  const effLen = effTrackSteps(state.seqTracks[ti]);
-  const wrapped = (cur.cursor + 1 >= effLen);
-  cur.cursor = wrapped ? 0 : cur.cursor + 1;
+  const tr = state.seqTracks[ti];
+  const start = effLoopStart(tr);
+  const end = start + effTrackSteps(tr); // exclusive
+  const wrapped = (cur.cursor + 1 >= end);
+  cur.cursor = wrapped ? start : cur.cursor + 1;
   if (wrapped && pendingTrackLenChange[ti] !== undefined) {
-    state.seqTracks[ti].steps = pendingTrackLenChange[ti];
+    const pending = pendingTrackLenChange[ti];
+    tr.steps = pending.steps;
+    tr.loopStart = pending.loopStart;
     delete pendingTrackLenChange[ti];
+    cur.cursor = pending.loopStart; // land exactly at the new window's start
     appliedLenChangeThisTick.push(ti);
   }
 }
@@ -1519,9 +1569,10 @@ function playStep(time,tick) {
   const stepSec = 60 / (state.bpm * 4);
   const stepMap = {};
   state.seqTracks.forEach((track,ti) => {
-    const cur = trackCursors[ti] || (trackCursors[ti] = { cursor: 0 });
+    const start = effLoopStart(track);
     const effLen = effTrackSteps(track);
-    if (cur.cursor >= effLen) cur.cursor = 0;
+    const cur = trackCursors[ti] || (trackCursors[ti] = { cursor: start });
+    if (cur.cursor < start || cur.cursor >= start + effLen) cur.cursor = start;
     // Mute/solo must only gate the audible/MIDI trigger below — the cursor
     // still has to advance every tick regardless, or a muted track's
     // position would silently drift and jump out of phase on unmute.
@@ -2197,7 +2248,7 @@ document.getElementById('btn-remove-pl-track').addEventListener('click', () => {
 document.getElementById('btn-add-seq-track').addEventListener('click', () => {
   if (state.seqTracks.length>=16) return;
   const id = state.seqTracks.length;
-  state.seqTracks.push({id, name:`TRACK ${id+1}`, muted:false, solo:false, vol:75, steps:null});
+  state.seqTracks.push({id, name:`TRACK ${id+1}`, muted:false, solo:false, vol:75, steps:null, loopStart:0});
   if (audioReady) ensureTrackGain(id);
   render();
   commitHistory();
@@ -2211,7 +2262,7 @@ document.getElementById('btn-add-volca-track').addEventListener('click', () => {
   // until the user explicitly switches.
   const isVariant = state.seqTracks.some(t => t.type === 'volca-bass');
   state.seqTracks.push({
-    id, name:'VOLCA BASS', type:'volca-bass', muted:isVariant, solo:false, vol:100, steps:null,
+    id, name:'VOLCA BASS', type:'volca-bass', muted:isVariant, solo:false, vol:100, steps:null, loopStart:0,
     midiChannel:1, midiOutputId:null, clockDiv:'x1',
     punchEnabled:false, punchIn:null, punchOut:null,
     params:{ slideTime:0, expression:100, gateTime:64, octave:64,
@@ -2226,7 +2277,7 @@ document.getElementById('btn-add-coast-track').addEventListener('click', () => {
   const id = state.seqTracks.length;
   const isVariant = state.seqTracks.some(t => t.type === '0coast');
   state.seqTracks.push({
-    id, name:'0-COAST', type:'0coast', muted:isVariant, solo:false, vol:100, steps:null,
+    id, name:'0-COAST', type:'0coast', muted:isVariant, solo:false, vol:100, steps:null, loopStart:0,
     midiChannel:2, midiOutputId:null, clockDiv:'x1',
     punchEnabled:false, punchIn:null, punchOut:null,
     params:{ portamentoTime:0, portamentoOn:0, midiClock:0 }
@@ -2241,6 +2292,7 @@ document.getElementById('btn-remove-seq-track').addEventListener('click', () => 
   delete state.seqBlocks[ti];
   if (trackGains[ti]) { trackGains[ti].dispose(); delete trackGains[ti]; }
   if (liveArmedTi === ti) liveArmedTi = null;
+  if (lenArmedTi === ti) lenArmedTi = null;
   if (copySourceTi === ti) copySourceTi = null;
   delete state.trackPlayheads[ti];
   delete trackCursors[ti];
@@ -2287,22 +2339,15 @@ document.getElementById('seq-zone').addEventListener('click', e => {
   if (photoBtn) { handlePhotoClick(+photoBtn.dataset.photoTi); return; }
   const clkBtn = e.target.closest('[data-clk-ti]');
   if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; if (state.playing) startTrackClocks(); render(); commitHistory(); return; }
-  const stepDec   = e.target.closest('[data-steplen-dec]');
-  const stepInc   = e.target.closest('[data-steplen-inc]');
-  const stepReset = e.target.closest('[data-steplen-reset]');
-  if (stepDec || stepInc || stepReset) {
-    const btn = stepDec || stepInc || stepReset;
-    const ti  = +(stepDec ? btn.dataset.steplenDec : stepInc ? btn.dataset.steplenInc : btn.dataset.steplenReset);
-    const tr  = state.seqTracks[ti];
-    if (stepReset) {
-      setTrackSteps(ti, null);
-    } else {
-      const current = tr.steps ?? effTrackSteps(tr);
-      const next = current + (stepDec ? -1 : 1);
-      setTrackSteps(ti, Math.max(1, Math.min(48, next)));
-    }
+  const stepArm   = e.target.closest('[data-steplen-arm]');
+  if (stepArm) {
+    const ti = +stepArm.dataset.steplenArm;
+    lenArmedTi = (lenArmedTi === ti) ? null : ti;
+    render();
     return;
   }
+  const stepReset = e.target.closest('[data-steplen-reset]');
+  if (stepReset) { resetTrackLoop(+stepReset.dataset.steplenReset); return; }
   const liveArmBtn = e.target.closest('[data-live-arm-ti]');
   if (liveArmBtn) {
     const ti = +liveArmBtn.dataset.liveArmTi;
@@ -2353,6 +2398,7 @@ function deleteSeqTrack(ti) {
   state.seqBlocks = newBlocks;
   Object.keys(trackGains).forEach(k => { try { trackGains[k].dispose(); } catch(e){} delete trackGains[k]; });
   if (liveArmedTi === ti) liveArmedTi = null; else if (liveArmedTi !== null && liveArmedTi > ti) liveArmedTi--;
+  if (lenArmedTi === ti) lenArmedTi = null; else if (lenArmedTi !== null && lenArmedTi > ti) lenArmedTi--;
   if (copySourceTi === ti) copySourceTi = null; else if (copySourceTi !== null && copySourceTi > ti) copySourceTi--;
   if (volcaOpenTi === ti) closeVolcaOverlay(); else if (volcaOpenTi !== null && volcaOpenTi > ti) volcaOpenTi--;
   const reindexed = new Set();
@@ -3002,25 +3048,36 @@ function renderPlZone() {
 
 // Per-track step-length stepper markup, shared by both track-row branches
 // of renderSeqZone() below.
+// A track's loop start/length for RENDERING purposes — reflects the live
+// drag preview for whichever track is currently being dragged (if any),
+// without touching the track's real data until the drag is dropped.
+function resolvedLoopStart(ti, tr) {
+  return (dragPreview && dragPreview.ti === ti) ? dragPreview.start : effLoopStart(tr);
+}
+function resolvedLoopLen(ti, tr) {
+  return (dragPreview && dragPreview.ti === ti) ? dragPreview.len : effTrackSteps(tr);
+}
+
 function steplenRowHtml(ti) {
   const tr = state.seqTracks[ti];
   const isQueued = pendingTrackLenChange[ti] !== undefined;
-  const isInherit = tr.steps == null;
-  const displayVal = isInherit ? effTrackSteps(tr) : tr.steps;
+  const start = resolvedLoopStart(ti, tr);
+  const len = resolvedLoopLen(ti, tr);
+  const isCustomized = tr.steps != null || effLoopStart(tr) !== 0;
+  const isArmed = lenArmedTi === ti;
+  const rangeLabel = start === 0 ? `${len}` : `${start+1}–${start+len}`;
   return `
         <div class="steplen-row">
-          <span class="steplen-lbl">LEN</span>
-          <button class="steplen-btn" data-steplen-dec="${ti}" title="Shorten this track's own loop">–</button>
-          <span class="steplen-val${isInherit?' inherit':''}${isQueued?' queued':''}" title="${isInherit?'Following the global STEPS':"This track has its own loop length"}${isQueued?' (queued — applies at the end of its current loop)':''}">${displayVal}</span>
-          <button class="steplen-btn" data-steplen-inc="${ti}" title="Lengthen this track's own loop">+</button>
-          <button class="steplen-btn steplen-reset" data-steplen-reset="${ti}" title="Reset to the global STEPS length" ${isInherit?'disabled':''}>⟲</button>
+          <button class="steplen-arm${isArmed?' armed':''}" data-steplen-arm="${ti}" title="Click, then drag the outline on the grid to set this track's own loop region">LEN</button>
+          <span class="steplen-val${!isCustomized?' inherit':''}${isQueued?' queued':''}" title="${!isCustomized?'Following the global STEPS':"This track has its own loop region"}${isQueued?' (queued — applies at the end of its current loop)':''}">${rangeLabel}</span>
+          <button class="steplen-btn steplen-reset" data-steplen-reset="${ti}" title="Reset to the global STEPS length" ${!isCustomized?'disabled':''}>⟲</button>
         </div>`;
 }
 
 function renderSeqZone() {
   const z=document.getElementById('seq-zone');
   z.innerHTML='';
-  const maxSteps = Math.max(state.steps, ...state.seqTracks.map(t => t.steps || 0));
+  const maxSteps = Math.max(state.steps, ...state.seqTracks.map((t,i) => resolvedLoopStart(i,t) + resolvedLoopLen(i,t)));
   // Ruler
   const ruler=document.createElement('div');ruler.className='step-ruler';
   for(let s=0;s<maxSteps;s++){
@@ -3031,8 +3088,10 @@ function renderSeqZone() {
   state.seqTracks.forEach((tr,ti)=>{
     const colIdx=ti%COLORS.length;
     const col=COLORS[colIdx];
-    const row=document.createElement('div');row.className='track-row';
-    const effLen = effTrackSteps(tr);
+    const row=document.createElement('div');row.className='track-row';row.dataset.ti=ti;
+    const loopStart = resolvedLoopStart(ti, tr);
+    const effLen = resolvedLoopLen(ti, tr);
+    const loopEnd = loopStart + effLen; // exclusive
 
     if (tr.type==='volca-bass' || tr.type==='0coast') {
       const isCoast = tr.type==='0coast';
@@ -3066,7 +3125,7 @@ function renderSeqZone() {
         const isPlay=state.trackPlayheads[ti]===s;
         const cell=document.createElement('div');
         cell.className='voc-grid-step'+(s%4===0?' vg-group':'')+(bl?' vg-filled':'')+(isPlay&&bl?' vg-playing':'')
-          +(isStepSelected('seq',ti,s)?' selected':'')+(s>=effLen?' outside-loop':'');
+          +(isStepSelected('seq',ti,s)?' selected':'')+((s<loopStart||s>=loopEnd)?' outside-loop':'');
         cell.dataset.zone='seq'; cell.dataset.ti = ti; cell.dataset.si = s;
         if (bl) {
           cell.style.setProperty('--acc', accentHex);
@@ -3102,12 +3161,125 @@ function renderSeqZone() {
     for(let s=0;s<maxSteps;s++){
       const bl=(state.seqBlocks[ti]||{})[s];
       const isActive=state.trackPlayheads[ti]===s;
-      row.appendChild(makeBlockEl('seq',ti,s,bl,colIdx,isActive,s>=effLen));
+      row.appendChild(makeBlockEl('seq',ti,s,bl,colIdx,isActive,s<loopStart||s>=loopEnd));
     }
     z.appendChild(row);
   });
+  renderLoopRegionOverlay();
 }
 renderSeqZone = withRenderTiming(renderSeqZone);
+
+function trackAccentColor(ti) {
+  const tr = state.seqTracks[ti];
+  if (tr.type === 'volca-bass') return '#f59e0b';
+  if (tr.type === '0coast')     return '#06aed4';
+  return COLORS[ti % COLORS.length].hex;
+}
+
+// Draws the draggable loop-region outline over the currently-armed track's
+// row (lenArmedTi) and wires its resize/move handles. Called at the end of
+// every renderSeqZone() — a no-op when nothing is armed. Repositioning
+// during a drag works by re-running the ordinary render with `dragPreview`
+// set (see resolvedLoopStart/Len), so this always measures real, freshly
+// laid-out cells rather than approximating positions by hand.
+function renderLoopRegionOverlay() {
+  document.querySelectorAll('#seq-zone .loop-region-outline').forEach(el => el.remove());
+  if (lenArmedTi === null) return;
+  const ti = lenArmedTi;
+  const tr = state.seqTracks[ti];
+  if (!tr) return;
+  const row = document.querySelector(`#seq-zone .track-row[data-ti="${ti}"]`);
+  if (!row) return;
+  const cells = row.querySelectorAll('[data-si]');
+  if (!cells.length) return;
+
+  const start = resolvedLoopStart(ti, tr);
+  const len   = resolvedLoopLen(ti, tr);
+  const endIdx = Math.min(start + len - 1, cells.length - 1);
+  const startCell = cells[start];
+  const endCell   = cells[endIdx];
+  if (!startCell || !endCell) return;
+
+  const rowRect   = row.getBoundingClientRect();
+  const startRect = startCell.getBoundingClientRect();
+  const endRect   = endCell.getBoundingClientRect();
+  // Step pitch (left-edge to left-edge distance between adjacent cells,
+  // gap included) — used to convert mouse-drag pixels into whole steps.
+  const pitch = cells.length > 1
+    ? (cells[1].getBoundingClientRect().left - cells[0].getBoundingClientRect().left)
+    : startRect.width;
+
+  const outline = document.createElement('div');
+  outline.className = 'loop-region-outline';
+  outline.style.left  = (startRect.left - rowRect.left) + 'px';
+  outline.style.width = (endRect.right - startRect.left) + 'px';
+  outline.style.borderColor = trackAccentColor(ti);
+  outline.innerHTML = `
+    <div class="loop-region-handle loop-region-handle-left"></div>
+    <div class="loop-region-handle loop-region-handle-right"></div>
+  `;
+  row.appendChild(outline);
+  wireLoopRegionDrag(outline, ti, pitch);
+}
+
+const LOOP_REGION_MAX_SPAN = 64;
+
+function wireLoopRegionDrag(outline, ti, pitchPx) {
+  const leftHandle  = outline.querySelector('.loop-region-handle-left');
+  const rightHandle = outline.querySelector('.loop-region-handle-right');
+
+  function beginDrag(mode, downEvent) {
+    downEvent.preventDefault();
+    downEvent.stopPropagation();
+    const tr = state.seqTracks[ti];
+    const origStart = effLoopStart(tr);
+    const origLen   = effTrackSteps(tr);
+    const startX = downEvent.clientX;
+    let lastStart = origStart, lastLen = origLen;
+
+    const compute = (clientX) => {
+      const deltaSteps = Math.round((clientX - startX) / pitchPx);
+      let newStart = origStart, newLen = origLen;
+      if (mode === 'move') {
+        newStart = Math.max(0, origStart + deltaSteps);
+        newStart = Math.min(newStart, LOOP_REGION_MAX_SPAN - origLen);
+      } else if (mode === 'left') {
+        const fixedEnd = origStart + origLen;
+        newStart = Math.min(Math.max(0, origStart + deltaSteps), fixedEnd - 1);
+        newLen = fixedEnd - newStart;
+      } else { // 'right'
+        newLen = Math.max(1, Math.min(LOOP_REGION_MAX_SPAN - origStart, origLen + deltaSteps));
+      }
+      return { newStart, newLen };
+    };
+
+    function onMove(e) {
+      const { newStart, newLen } = compute(e.clientX);
+      if (newStart === lastStart && newLen === lastLen) return;
+      lastStart = newStart; lastLen = newLen;
+      dragPreview = { ti, start: newStart, len: newLen };
+      renderSeqZone();
+    }
+    function onUp(e) {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      const { newStart, newLen } = compute(e.clientX);
+      dragPreview = null;
+      setTrackLoop(ti, { steps: newLen, loopStart: newStart });
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  leftHandle.addEventListener('mousedown',  e => beginDrag('left', e));
+  rightHandle.addEventListener('mousedown', e => beginDrag('right', e));
+  outline.addEventListener('mousedown', e => {
+    if (e.target === leftHandle || e.target === rightHandle) return;
+    beginDrag('move', e);
+  });
+}
+
+window.addEventListener('resize', () => { if (lenArmedTi !== null) renderLoopRegionOverlay(); });
 
 // Lightweight playhead-only updates, used on every sequencer tick during
 // playback instead of a full renderSeqZone()/renderVolcaStepGrid() rebuild.
