@@ -49,6 +49,19 @@
     .toast.show  { opacity: 1; transform: translate(-50%, 0); }
     .toast.error { border-color: var(--danger); }
     .toast.warn  { border-color: var(--pl-accent); }
+    .toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+    .toast-btn {
+      flex: none; padding: 6px 12px; border: 1px solid var(--border-3); border-radius: 4px;
+      background: var(--surface-2); color: var(--text); font: inherit; font-size: 11px;
+      font-weight: 700; letter-spacing: 0.08em; cursor: pointer;
+    }
+    .toast-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Samples-folder button: the dot says whether the folder is ready. */
+    .samples-btn { display: inline-flex; align-items: center; gap: 6px; }
+    .samples-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-3); }
+    .samples-btn[data-state="ok"]    .samples-dot { background: #22c55e; }
+    .samples-btn[data-state="lapsed"] .samples-dot { background: var(--pl-accent); }
 
     body {
       background: var(--bg);
@@ -852,6 +865,7 @@
       <span class="scene-name" id="scene-name">untitled</span>
       <button class="scene-btn scene-save" id="btn-scene-save" title="Save scene (Cmd+S) · Right-click = Save As">SAVE</button>
       <button class="scene-btn" id="btn-scene-load" title="Load scene">LOAD</button>
+      <button class="scene-btn samples-btn" id="btn-samples" data-state="none" title="Choose the samples folder (once)">SAMPLES<span class="samples-dot"></span></button>
     </div>
   </div>
 
@@ -1247,6 +1261,7 @@ function applyHistorySnapshot(snap) {
   state.plTracks  = cloneTracks(snap.plTracks);
   state.seqBlocks = cloneBlocks(snap.seqBlocks);
   state.plBlocks  = cloneBlocks(snap.plBlocks);
+  reattachSampleBuffers();     // a snapshot taken before a scene's samples finished loading has no audio yet
   render();
   if (volcaOpenTi !== null) { renderVolcaStepGrid(); renderVolcaSynth(); renderVolcaMidi(); }
   updateUndoRedoButtons();
@@ -2110,6 +2125,8 @@ async function startPlay() {
   if (state.paused) { resumePlay(); return; }
   if (state.playing) return;
   await ensureAudio();
+  // A scene's samples may still be loading from the samples folder: wait for them (a short moment, capped).
+  await Promise.race([samplesLoading, new Promise((r) => setTimeout(r, 15000))]);
   panicAllNotes();
   // Re-assert every hardware track's device config (CC params, or the
   // Crave's Configure Parameters SysEx) at the top of every Play — covers
@@ -4366,7 +4383,7 @@ function restoreKnobUI() {
 
 // Non-blocking message line (styles: .toast).
 let toastTimer = null;
-function showToast(msg, kind = 'info', ms = (kind === 'error' ? 9000 : 6000)) {
+function showToast(msg, kind = 'info', ms = (kind === 'error' ? 9000 : 6000), action = null) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div');
@@ -4374,8 +4391,19 @@ function showToast(msg, kind = 'info', ms = (kind === 'error' ? 9000 : 6000)) {
     document.body.appendChild(el);
   }
   el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  el.textContent = msg;
-  el.className = 'toast show' + (kind === 'info' ? '' : ' ' + kind);
+  el.textContent = '';
+  const text = document.createElement('span');
+  text.textContent = msg;
+  el.appendChild(text);
+  if (action) {   // an action must be a fresh click: browsers only allow folder pickers and permission prompts from one
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-btn';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => { hideToast(); action.onClick(); });
+    el.appendChild(btn);
+  }
+  el.className = 'toast show' + (kind === 'info' ? '' : ' ' + kind) + (action ? ' has-action' : '');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
@@ -4435,7 +4463,9 @@ function normalizeBlocks(raw, trackCount) {
       const s = Number(si);
       if (!Number.isInteger(s) || s < 0 || s > 255 || !isObj(bl)) continue;
       const b = { ...bl };
-      if ('audioBuffer' in b) b.audioBuffer = null;           // audio is never stored in a scene file
+      if ('audioBuffer' in b) b.audioBuffer = null;           // audio is never inside a scene file (see the samples folder)
+      // the name of this block's sample file: only our own plain "<label>-<hash>.wav" names, never a path
+      if ('sampleFile' in b && !(typeof b.sampleFile === 'string' && SAMPLE_FILE_RE.test(b.sampleFile))) delete b.sampleFile;
       for (const [k, d] of [['note', 60], ['velocity', 100]]) {
         if (!(k in b)) continue;
         if (typeof b[k] === 'number' && isFinite(b[k])) b[k] = clampInt(b[k], 0, 127, d); else delete b[k];
@@ -4480,11 +4510,12 @@ function normalizeScene(raw) {
     fx[group][prop] = Math.max(min, Math.min(max, fx[group][prop]));
   });
 
-  // Audio blocks whose sound cannot come back (audio is not stored in scene files).
+  // Audio blocks from scenes saved before samples were kept: nothing to load, so they stay silent.
+  // (Blocks with a sampleFile are loaded from the samples folder after the scene is on screen.)
   let silentSamples = 0;
-  [seqBlocks, plBlocks].forEach(all => Object.values(all).forEach(row => Object.values(row).forEach(b => {
-    if (b.type === 'upload' || b.type === 'record') silentSamples++;
-  })));
+  Object.values(seqBlocks).forEach(row => Object.values(row).forEach(b => {
+    if ((b.type === 'upload' || b.type === 'record') && !b.sampleFile) silentSamples++;
+  }));
 
   return {
     bpm:   clampInt(raw.bpm, 40, 300, 120),
@@ -4508,33 +4539,276 @@ function resetTransientUi() {
   trackCursors = {}; pendingTrackLenChange = {}; appliedLenChangeThisTick = [];
 }
 
-async function sceneSave() {
-  let data;
-  try {
-    data = JSON.stringify(getSerializableState(), null, 2);
-  } catch (e) {
-    showToast('SAVE FAILED: the scene could not be read (' + e.message + '). Nothing was written.', 'error');
-    console.error('Scene save failed:', e);
-    return;
+/* ── Samples folder ──────────────────────────────────────────────────────
+   One folder, chosen once and remembered (IndexedDB). The samples of a scene live in
+   <samples folder>/<scene name>/ as WAV files named after their content, so the same
+   name links scene and samples, and the same sound is never written twice.
+   The scene file only stores each audio block's file name (`sampleFile`). */
+let samplesRoot = null;                     // FileSystemDirectoryHandle of the samples folder
+let samplesLoading = Promise.resolve();     // Play waits for this
+let sceneLoadToken = 0;                     // a newer scene load makes an older sample load stand down
+let sceneBusy = false;                      // one save at a time
+const sampleBufferCache = new Map();        // file name -> AudioBuffer, so undo/redo never loses audio
+const sampleNameCache = new WeakMap();      // AudioBuffer -> file name
+const sampleNameByHash = new Map();         // content hash -> file name (one name per sound)
+const SAMPLE_FILE_RE = /^[A-Za-z0-9_-]{1,24}-[0-9a-f]{12}\.wav$/;
+
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('ppplayer', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(key) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+async function idbSet(key, val) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(val, key); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+}
+
+const safeFolderName = s => String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '_').trim().slice(0, 80) || 'untitled';
+const safeLabel = s => String(s || 'sample').replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 24) || 'sample';
+
+// Every block that carries audio (uploaded or recorded) in the sequencer.
+function audioBlocks() {
+  const out = [];
+  for (const row of Object.values(state.seqBlocks)) {
+    for (const b of Object.values(row)) if (b && (b.type === 'upload' || b.type === 'record')) out.push(b);
   }
+  return out;
+}
+
+// AudioBuffer -> WAV file (32-bit float, so the sound comes back bit for bit).
+function encodeWav(buf) {
+  const ch = buf.numberOfChannels, n = buf.length, rate = buf.sampleRate, dataBytes = n * ch * 4;
+  const out = new ArrayBuffer(58 + dataBytes), dv = new DataView(out);
+  let p = 0;
+  const str = (s) => { for (let i = 0; i < s.length; i++) dv.setUint8(p++, s.charCodeAt(i)); };
+  const u32 = (v) => { dv.setUint32(p, v, true); p += 4; };
+  const u16 = (v) => { dv.setUint16(p, v, true); p += 2; };
+  str('RIFF'); u32(50 + dataBytes); str('WAVE');
+  str('fmt '); u32(18); u16(3); u16(ch); u32(rate); u32(rate * ch * 4); u16(ch * 4); u16(32); u16(0);   // 3 = IEEE float
+  str('fact'); u32(4); u32(n);
+  str('data'); u32(dataBytes);
+  const chans = []; for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { dv.setFloat32(p, chans[c][i], true); p += 4; }
+  return out;
+}
+
+// "<label>-<12 hex of the content hash>.wav"; the same sound always gets the same name.
+async function sampleNameFor(buf, label) {
+  let name = sampleNameCache.get(buf);
+  if (!name) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', encodeWav(buf)));
+    const hex = Array.from(hash.slice(0, 6), (b) => b.toString(16).padStart(2, '0')).join('');
+    name = sampleNameByHash.get(hex) || (safeLabel(label) + '-' + hex + '.wav');   // the same sound keeps its first name
+    sampleNameByHash.set(hex, name);
+    sampleNameCache.set(buf, name);
+  }
+  sampleBufferCache.set(name, buf);
+  return name;
+}
+// a sample that came from a file keeps that file's name when it is saved again
+function rememberSampleName(buf, name) {
+  sampleNameCache.set(buf, name);
+  sampleNameByHash.set(name.slice(-16, -4), name);
+}
+
+// 'none' (no folder yet) | 'granted' | 'prompt' (lapsed: needs a click) | 'denied'
+async function samplesAccess(interactive) {
+  if (!samplesRoot) return 'none';
+  try {
+    let p = await samplesRoot.queryPermission({ mode: 'readwrite' });
+    if (p !== 'granted' && interactive) p = await samplesRoot.requestPermission({ mode: 'readwrite' });
+    return p;
+  } catch (e) { return 'denied'; }
+}
+
+async function refreshSamplesButton() {
+  const btn = document.getElementById('btn-samples');
+  if (!btn) return;
+  if (!window.showDirectoryPicker) { btn.disabled = true; btn.title = 'The samples folder needs Chrome or Edge.'; return; }
+  const p = await samplesAccess(false);
+  btn.dataset.state = !samplesRoot ? 'none' : p === 'granted' ? 'ok' : 'lapsed';
+  btn.title = !samplesRoot ? 'Choose the samples folder (once)'
+    : p === 'granted' ? 'Samples folder: "' + samplesRoot.name + '". Samples of a scene are kept in "' + samplesRoot.name + '/<scene name>/". Right-click to choose another folder.'
+    : 'Click to reconnect the samples folder "' + samplesRoot.name + '"';
+}
+
+async function chooseSamplesFolder() {
+  if (!window.showDirectoryPicker) { showToast('The samples folder needs Chrome or Edge.', 'error'); return false; }
+  try {
+    samplesRoot = await window.showDirectoryPicker({ id: 'ppplayer-samples', mode: 'readwrite', startIn: 'music' });
+  } catch (e) {
+    if (e.name !== 'AbortError') { showToast('Could not open that folder: ' + (e.message || e) + ' Try another folder.', 'error'); console.error(e); }
+    return false;
+  }
+  try { await idbSet('samplesRoot', samplesRoot); }
+  catch (e) { console.error('Could not remember the samples folder:', e); showToast('Samples folder set, but this browser could not remember it for next time.', 'warn'); }
+  await refreshSamplesButton();
+  reloadMissingSamples();
+  return true;
+}
+
+// Make the folder usable right now (from a click): choose it the first time, re-grant it when it lapsed.
+async function connectSamples() {
+  if (!samplesRoot) return chooseSamplesFolder();          // (refreshes the button and loads waiting samples itself)
+  if ((await samplesAccess(true)) !== 'granted') { showToast('Access to the samples folder was not granted.', 'warn'); await refreshSamplesButton(); return false; }
+  await refreshSamplesButton();
+  reloadMissingSamples();
+  return true;
+}
+
+// Write the scene's audio to <samples folder>/<scene name>/. Never throws: it reports.
+async function saveSamples(sceneKey) {
+  // blocks that still point at a sample whose audio never came back (missing/unreadable file): reported, never dropped
+  const stillMissing = new Set(audioBlocks().filter((b) => b.sampleFile && !b.audioBuffer).map((b) => b.sampleFile)).size;
+  const blocks = audioBlocks().filter((b) => b.audioBuffer);
+  if (!blocks.length) return { total: 0, written: 0, stillMissing };
+  const byName = new Map();
+  for (const b of blocks) { b.sampleFile = await sampleNameFor(b.audioBuffer, b.label); byName.set(b.sampleFile, b.audioBuffer); }
+  const total = byName.size;
+  if (!samplesRoot) return { total, written: 0, stillMissing, needsFolder: true };
+  if ((await samplesAccess(false)) !== 'granted') return { total, written: 0, stillMissing, needsFolder: true, lapsed: true };
+  try {
+    const dir = await samplesRoot.getDirectoryHandle(safeFolderName(sceneKey), { create: true });
+    let written = 0;
+    for (const [name, buf] of byName) {
+      let exists = false;
+      try { exists = (await (await dir.getFileHandle(name)).getFile()).size > 0; }
+      catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (exists) continue;
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(encodeWav(buf));
+      await w.close();
+      written++;
+    }
+    return { total, written, stillMissing };
+  } catch (e) {
+    console.error('Saving samples failed:', e);
+    return { total, written: 0, stillMissing, error: String(e.message || e) };
+  }
+}
+
+// Give blocks back their audio from the cache (undo/redo/history restore copies without it).
+function reattachSampleBuffers() {
+  for (const b of audioBlocks()) {
+    if (!b.audioBuffer && b.sampleFile && sampleBufferCache.has(b.sampleFile)) b.audioBuffer = sampleBufferCache.get(b.sampleFile);
+  }
+}
+
+// Read the current scene's samples from the samples folder. Never throws: it reports.
+async function loadSceneSamples(token) {
+  const refs = new Map();   // file name -> blocks that need it
+  for (const b of audioBlocks()) {
+    if (b.sampleFile && !b.audioBuffer) { if (!refs.has(b.sampleFile)) refs.set(b.sampleFile, []); refs.get(b.sampleFile).push(b); }
+  }
+  for (const k of [...sampleBufferCache.keys()]) if (!refs.has(k) && !audioBlocks().some((b) => b.sampleFile === k)) sampleBufferCache.delete(k);
+  const total = refs.size;
+  if (!total) return { total: 0 };
+  for (const [name, blocks] of [...refs]) {            // already in memory (same scene loaded again)
+    if (sampleBufferCache.has(name)) { blocks.forEach((b) => { b.audioBuffer = sampleBufferCache.get(name); }); refs.delete(name); }
+  }
+  if (!refs.size) return { total, loaded: total, missing: [], failed: [] };
+  if (!samplesRoot) return { total, needsFolder: true };
+  if ((await samplesAccess(false)) !== 'granted') return { total, needsFolder: true, lapsed: true };
+  let dir;
+  try { dir = await samplesRoot.getDirectoryHandle(safeFolderName(sceneName)); }
+  catch (e) { return { total, loaded: total - refs.size, missing: [...refs.keys()], failed: [], noFolder: true }; }
+  const ctx = Tone.context.rawContext;
+  const missing = [], failed = [], work = [...refs.entries()];
+  let done = total - refs.size;
+  showToast('Loading samples ' + done + '/' + total + '…', 'info', 60000);
+  const worker = async () => {
+    while (work.length) {
+      const [name, blocks] = work.shift();
+      try {
+        const file = await (await dir.getFileHandle(name)).getFile();
+        const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+        if (token !== sceneLoadToken) return;            // another scene was loaded meanwhile
+        sampleBufferCache.set(name, buf);
+        rememberSampleName(buf, name);
+        blocks.forEach((b) => { b.audioBuffer = buf; });
+      } catch (e) {
+        if (e && e.name === 'NotFoundError') missing.push(name); else { failed.push(name); console.error('Sample could not be read:', name, e); }
+      }
+      done++;
+      if (token === sceneLoadToken) showToast('Loading samples ' + done + '/' + total + '…', 'info', 60000);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (token === sceneLoadToken) { reattachSampleBuffers(); render(); }
+  return { total, loaded: total - missing.length - failed.length, missing, failed };
+}
+
+function reportSampleLoad(r) {
+  refreshSamplesButton();
+  if (!r || !r.total) return;
+  const s = r.total === 1 ? '' : 's';
+  if (r.needsFolder) {
+    showToast('This scene has ' + r.total + ' sample' + s + '. ' + (r.lapsed ? 'Reconnect' : 'Choose') + ' your samples folder to load ' + (r.total === 1 ? 'it' : 'them') + '.',
+      'warn', 60000, { label: r.lapsed ? 'RECONNECT' : 'CHOOSE FOLDER', onClick: connectSamples });
+  } else if ((r.missing && r.missing.length) || (r.failed && r.failed.length)) {
+    const names = [...r.missing, ...r.failed];
+    showToast(names.length + ' of ' + r.total + ' samples could not be loaded from "' + samplesRoot.name + '/' + safeFolderName(sceneName) + '/" (missing or unreadable): ' +
+      names.slice(0, 3).join(', ') + (names.length > 3 ? ' …' : '') + '. Re-add them through the block\'s upload dialog, then save.', 'warn', 30000);
+  } else {
+    showToast(r.total + ' sample' + s + ' loaded.', 'info', 2500);
+  }
+}
+
+function reportSampleSave(r, sceneKey) {
+  refreshSamplesButton();
+  const miss = r.stillMissing ? ' ' + r.stillMissing + (r.stillMissing === 1 ? ' sample is' : ' samples are') + ' still missing: re-add ' + (r.stillMissing === 1 ? 'it' : 'them') + '.' : '';
+  if (!r.total) { if (miss) showToast('Saved.' + miss, 'warn', 15000); else hideToast(); return; }
+  const s = r.total === 1 ? '' : 's';
+  if (r.needsFolder) {
+    showToast('Scene saved, but its ' + r.total + ' sample' + s + (r.total === 1 ? ' was' : ' were') + ' NOT saved: ' +
+      (r.lapsed ? 'the samples folder needs reconnecting.' : 'no samples folder is set yet.'), 'error', 60000,
+      { label: r.lapsed ? 'RECONNECT' : 'CHOOSE FOLDER', onClick: async () => { if (await connectSamples()) sceneSave(); } });
+  } else if (r.error) {
+    showToast('Scene saved, but saving the samples failed: ' + r.error, 'error', 30000);
+  } else {
+    showToast('Saved. ' + r.total + ' sample file' + s + ' in "' + samplesRoot.name + '/' + safeFolderName(sceneKey) + '/"' + (r.written ? ' (' + r.written + ' new).' : '.') + miss, miss ? 'warn' : 'info', miss ? 15000 : 3000);
+  }
+}
+
+function reloadMissingSamples() {
+  if (!audioBlocks().some((b) => b.sampleFile && !b.audioBuffer)) return;
+  const token = sceneLoadToken;
+  samplesLoading = loadSceneSamples(token)
+    .then((r) => { if (token === sceneLoadToken) reportSampleLoad(r); })
+    .catch((e) => console.error('Loading samples failed:', e));
+}
+
+async function sceneSave() {
+  if (sceneBusy) return;                                        // one save at a time (Cmd+S pressed twice)
+  sceneBusy = true;
   try {
     if (!window.showSaveFilePicker) throw new Error('this browser cannot save scene files. Use Chrome or Edge.');
-    if (!sceneFileHandle) {
-      sceneFileHandle = await window.showSaveFilePicker({
-        suggestedName: (sceneName === 'untitled' ? 'my-scene' : sceneName) + '.ppscene',
-        types: [{ description: 'PPPlayer Scene', accept: { 'application/json': ['.ppscene', '.json'] } }],
-      });
-    }
-    const writable = await sceneFileHandle.createWritable();
+    const handle = sceneFileHandle || await window.showSaveFilePicker({
+      suggestedName: (sceneName === 'untitled' ? 'my-scene' : sceneName) + '.ppscene',
+      types: [{ description: 'PPPlayer Scene', accept: { 'application/json': ['.ppscene', '.json'] } }],
+    });
+    const name = handle.name.replace(/\.(ppscene|json)$/i, '');
+    if (samplesRoot && audioBlocks().some((b) => b.audioBuffer)) showToast('Saving samples…', 'info', 30000);
+    const samples = await saveSamples(name);                    // audio first; it only reports problems, it never blocks the scene
+    const data = JSON.stringify(getSerializableState(), null, 2);   // now holds each audio block's sampleFile
+    const writable = await handle.createWritable();
     await writable.write(data);
     await writable.close();
-    sceneName = sceneFileHandle.name.replace(/\.(ppscene|json)$/i, '');
+    sceneFileHandle = handle;
+    sceneName = name;
     const nameEl = document.getElementById('scene-name');
     nameEl.textContent = sceneName;
     nameEl.classList.remove('scene-flash');
     void nameEl.offsetWidth;
     nameEl.classList.add('scene-flash');
-    hideToast();
+    reportSampleSave(samples, name);
   } catch(e) {
     if (e.name === 'AbortError') return;                        // the user cancelled the dialog
     // A handle that failed (file moved, permission revoked) must not trap every
@@ -4543,6 +4817,8 @@ async function sceneSave() {
     const why = String(e.message || e).replace(/\.?\s*$/, '.');
     showToast('SAVE FAILED: ' + why + ' Your scene was NOT written.' + (window.showSaveFilePicker ? ' Press SAVE again to choose a new location.' : ''), 'error');
     console.error('Scene save failed:', e);
+  } finally {
+    sceneBusy = false;
   }
 }
 
@@ -4575,6 +4851,7 @@ async function sceneLoad() {
   }
 
   hideToast();
+  const token = ++sceneLoadToken;                               // any sample load still running for the previous scene stands down
   if (state.playing || state.paused) stopPlay();
   resetTransientUi();
 
@@ -4620,10 +4897,14 @@ async function sceneLoad() {
   document.getElementById('scene-name').textContent = sceneName;
   render();   // draw the scene first; MIDI restore below can wait on a permission prompt
 
-  if (scene.silentSamples) {
+  // This scene's audio: read from <samples folder>/<scene name>/ (Play waits until it is in)
+  samplesLoading = loadSceneSamples(token)
+    .then((r) => { if (token === sceneLoadToken) reportSampleLoad(r); })
+    .catch((e) => console.error('Loading samples failed:', e));
+  if (scene.silentSamples) {                                    // audio blocks from before samples were kept: nothing to load
     const n = scene.silentSamples;
-    showToast('Scene loaded. ' + n + (n === 1 ? ' sample block is' : ' sample blocks are') +
-              ' silent: audio is not stored in scene files yet.', 'warn');
+    showToast('Scene loaded. ' + n + (n === 1 ? ' sample block has' : ' sample blocks have') +
+              ' no stored audio (saved before samples were kept). Re-add ' + (n === 1 ? 'it' : 'them') + ', then save.', 'warn', 12000);
   }
 
   try {
@@ -4661,6 +4942,22 @@ document.addEventListener('keydown', e => {
 buildLevelBars();
 render();
 commitHistory();
+
+// Samples folder: remember it between visits; the SAMPLES button sets, re-grants or changes it.
+(async () => {
+  try {
+    const h = await idbGet('samplesRoot');
+    // only a genuine folder handle counts (anything else stored there is ignored)
+    if (h && h.kind === 'directory' && typeof h.queryPermission === 'function' && typeof h.getDirectoryHandle === 'function') samplesRoot = h;
+  } catch (e) { /* no IndexedDB: the folder simply is not remembered */ }
+  refreshSamplesButton();
+})();
+document.getElementById('btn-samples').addEventListener('click', async () => {
+  if (!samplesRoot) { await chooseSamplesFolder(); return; }
+  if (!(await connectSamples())) return;
+  showToast('Samples folder: "' + samplesRoot.name + '". Right-click SAMPLES to choose another.', 'info', 4000);
+});
+document.getElementById('btn-samples').addEventListener('contextmenu', (e) => { e.preventDefault(); chooseSamplesFolder(); });
 
 document.getElementById('btn-undo').addEventListener('click', performUndo);
 document.getElementById('btn-redo').addEventListener('click', performRedo);
