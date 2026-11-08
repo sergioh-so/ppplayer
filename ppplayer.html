@@ -36,6 +36,20 @@
       --pl-accent: #f79009;
     }
 
+    /* Non-blocking message line: scene load/save problems and warnings. */
+    .toast {
+      position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 8px);
+      max-width: min(560px, calc(100vw - 32px)); z-index: 500;
+      padding: 10px 16px; border-radius: 8px;
+      background: var(--surface-3); border: 1px solid var(--border-3); color: var(--text);
+      font-size: 12px; line-height: 1.45; letter-spacing: 0.02em;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+      opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s;
+    }
+    .toast.show  { opacity: 1; transform: translate(-50%, 0); }
+    .toast.error { border-color: var(--danger); }
+    .toast.warn  { border-color: var(--pl-accent); }
+
     body {
       background: var(--bg);
       color: var(--text);
@@ -1183,6 +1197,9 @@ const state = {
     click:  { on:false, vol:0.6 }
   }
 };
+// Pristine copy of the default FX settings: what a loaded scene falls back to
+// for any FX value it doesn't contain.
+const FX_DEFAULTS = JSON.parse(JSON.stringify(state.fx));
 
 /* ═══════════════════════════════════════════════════════════════════════
    UNDO / REDO
@@ -1316,27 +1333,6 @@ let sequence = null, loopPassCount = 0, seqTickCounter = 0;
 // tick, so the engine loop knows when it needs to re-render/commit.
 let trackCursors = {}, pendingTrackLenChange = {}, appliedLenChangeThisTick = [];
 
-function genKick(ctx) {
-  const sr=ctx.sampleRate,len=sr*0.55,buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
-  for(let i=0;i<len;i++){const t=i/sr;d[i]=Math.sin(2*Math.PI*(55+120*Math.exp(-t*35))*t)*Math.exp(-t*9)*0.9;}
-  return buf;
-}
-function genSnare(ctx) {
-  const sr=ctx.sampleRate,len=sr*0.28,buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
-  for(let i=0;i<len;i++){const t=i/sr;d[i]=((Math.random()*2-1)*0.55+Math.sin(2*Math.PI*200*t)*0.4)*Math.exp(-t*18)*0.8;}
-  return buf;
-}
-function genHihat(ctx) {
-  const sr=ctx.sampleRate,len=sr*0.07,buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
-  for(let i=0;i<len;i++){d[i]=(Math.random()*2-1)*Math.exp(-i/sr*70)*0.55;}
-  return buf;
-}
-function genBass(ctx) {
-  const sr=ctx.sampleRate,len=sr*0.5,buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
-  for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.sin(2*Math.PI*80*t)*0.6+Math.sin(2*Math.PI*160*t)*0.2)*Math.exp(-t*5);}
-  return buf;
-}
-
 async function ensureAudio() {
   if (audioReady) return;
   await Tone.start();
@@ -1347,8 +1343,6 @@ async function ensureAudio() {
   await reverbFX.ready;
   delayFX = new Tone.FeedbackDelay({ delayTime:state.fx.delay.time, feedback:state.fx.delay.feedback, wet:state.fx.delay.on?state.fx.delay.wet:0 }).toDestination();
   state.seqTracks.forEach((_,ti) => ensureTrackGain(ti));
-  const demos = [genKick(ctx),genSnare(ctx),genHihat(ctx),genBass(ctx)];
-  demos.forEach((buf,ti) => { Object.values(state.seqBlocks[ti]||{}).forEach(bl => { bl.audioBuffer=buf; }); });
   audioReady = true;
 }
 
@@ -2302,9 +2296,7 @@ document.getElementById('btn-add-volca-track').addEventListener('click', () => {
     id, name:'VOLCA BASS', type:'volca-bass', muted:isVariant, solo:false, vol:100, steps:null, loopStart:0,
     midiChannel:1, midiOutputId:null, clockDiv:'x1',
     punchEnabled:false, punchIn:null, punchOut:null,
-    params:{ slideTime:0, expression:100, gateTime:64, octave:64,
-             vcoPitch1:64, vcoPitch2:64, vcoPitch3:64,
-             egAttack:0, egDecay:50, cutoffEgInt:64, lfoRate:32, lfoInt:0 }
+    params:{ ...VOLCA_PARAM_DEFAULTS }
   });
   render();
   commitHistory();
@@ -2317,7 +2309,7 @@ document.getElementById('btn-add-coast-track').addEventListener('click', () => {
     id, name:'0-COAST', type:'0coast', muted:isVariant, solo:false, vol:100, steps:null, loopStart:0,
     midiChannel:2, midiOutputId:null, clockDiv:'x1',
     punchEnabled:false, punchIn:null, punchOut:null,
-    params:{ portamentoTime:0, portamentoOn:0, midiClock:0 }
+    params:{ ...COAST_PARAM_DEFAULTS }
   });
   render();
   commitHistory();
@@ -2333,15 +2325,9 @@ document.getElementById('btn-add-crave-track').addEventListener('click', () => {
     params:{},
     // The Crave's own "Configure Parameters" reset to factory default every
     // power-cycle — this is PPPlayer's stored copy, (re)sent to the hardware
-    // via craveSendConfig() on scene load / play start. Defaults below match
-    // the Crave's own factory defaults, except seqAutoPlay (factory: on) —
-    // left off here since PPPlayer never drives the Crave's onboard sequencer
-    // and don't want it running unprompted.
-    craveConfig:{
-      pitchBendRange:12, midiClockEnable:0, seqAutoPlay:0,
-      clockSource:0, clockType:0, clockEdge:0, assignMode:0,
-      accentThreshold:0x60,
-    }
+    // via craveSendConfig() on scene load / play start (defaults: see
+    // CRAVE_CONFIG_DEFAULTS).
+    craveConfig:{ ...CRAVE_CONFIG_DEFAULTS }
   });
   render();
   commitHistory();
@@ -3558,6 +3544,18 @@ const VOC_NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const VOC_STEP_KEYS  = ['q','w','e','r','t','y','u','i','o','p','a','s','d','f','g','h'];
 const VOC_VEL_BAR_MAX = 50; // px — max height of the per-step velocity bar in the overlay's SEQUENCE tab
 const VOC_BK_OFFSETS = { 1:0.65, 3:1.65, 6:3.65, 8:4.65, 10:5.65 };
+// Starting values of each hardware track type. Used when a track is added AND
+// when a scene file is loaded, so a loaded track can never lack a value.
+const VOLCA_PARAM_DEFAULTS = { slideTime:0, expression:100, gateTime:64, octave:64,
+                               vcoPitch1:64, vcoPitch2:64, vcoPitch3:64,
+                               egAttack:0, egDecay:50, cutoffEgInt:64, lfoRate:32, lfoInt:0 };
+const COAST_PARAM_DEFAULTS = { portamentoTime:0, portamentoOn:0, midiClock:0 };
+// Matches the Crave's own factory defaults, except seqAutoPlay (factory: on),
+// which stays off because PPPlayer never drives the Crave's onboard sequencer.
+const CRAVE_CONFIG_DEFAULTS = { pitchBendRange:12, midiClockEnable:0, seqAutoPlay:0,
+                                clockSource:0, clockType:0, clockEdge:0, assignMode:0,
+                                accentThreshold:0x60 };
+
 const COAST_CCS = [
   { key:'portamentoTime', cc:5,   name:'Portamento Time', group:'Performance' },
   { key:'portamentoOn',   cc:65,  name:'Portamento ON',   group:'Performance' },
@@ -4290,11 +4288,14 @@ document.getElementById('voc-oct-up').addEventListener('click', () => {
 let sceneFileHandle = null;
 let sceneName = 'untitled';
 
+// Bump when the scene file layout changes in a way older apps cannot read.
+const SCENE_VERSION = 1;
+
 function getSerializableState() {
-  const snapshot = JSON.parse(JSON.stringify(state, (key, val) => {
+  const snapshot = { version: SCENE_VERSION, ...JSON.parse(JSON.stringify(state, (key, val) => {
     if (key === 'audioBuffer') return null;
     return val;
-  }));
+  })) };
   // global MIDI setup lives outside `state` as plain top-level variables, so
   // it has to be folded in separately or a saved scene silently loses which
   // devices/ports it was routed to.
@@ -4359,9 +4360,165 @@ function restoreKnobUI() {
   if (clickVolEl) clickVolEl.value = Math.round((state.fx.click.vol ?? 0.6) * 100);
 }
 
+/* ── Scene safety net ───────────────────────────────────────────────────
+   Everything below exists so that a scene file can never leave the app in a
+   half-loaded state, and so that save/load problems are always visible. */
+
+// Non-blocking message line (styles: .toast).
+let toastTimer = null;
+function showToast(msg, kind = 'info', ms = (kind === 'error' ? 9000 : 6000)) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    document.body.appendChild(el);
+  }
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  el.textContent = msg;
+  el.className = 'toast show' + (kind === 'info' ? '' : ' ' + kind);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+// A success must not leave an old failure message hanging on screen.
+function hideToast() {
+  clearTimeout(toastTimer);
+  const el = document.getElementById('toast');
+  if (el) el.classList.remove('show');
+}
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const clampNum = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v)) ? Math.max(lo, Math.min(hi, v)) : d;
+const clampInt = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v)) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
+const HW_TRACK_TYPES = ['volca-bass', '0coast', 'crave'];
+const CLOCK_DIVS     = ['x4', 'x2', 'x1', '2x', '4x'];
+const CRAVE_RANGES   = { pitchBendRange:[0,12], midiClockEnable:[0,1], seqAutoPlay:[0,1], clockSource:[0,4],
+                         clockType:[0,4], clockEdge:[0,1], assignMode:[0,15], accentThreshold:[0,127] };
+
+function normalizeTrack(t, i, isSeq) {
+  const o = { ...t };
+  o.id    = clampInt(t.id, 0, 999, i);
+  o.name  = typeof t.name === 'string' ? t.name.slice(0, 60) : (isSeq ? 'TRACK ' : 'PLAYLIST ') + (i + 1);
+  o.muted = !!t.muted;
+  o.solo  = !!t.solo;
+  o.vol   = clampNum(t.vol, 0, 100, 75);
+  if (!isSeq) return o;
+
+  o.steps     = (Number.isInteger(t.steps) && t.steps > 0) ? Math.min(t.steps, 256) : null;
+  o.loopStart = (Number.isInteger(t.loopStart) && t.loopStart > 0) ? Math.min(t.loopStart, 255) : 0;
+  if (!HW_TRACK_TYPES.includes(t.type)) { delete o.type; return o; }
+
+  o.midiChannel  = clampInt(t.midiChannel, 1, 16, 1);
+  o.midiOutputId = (typeof t.midiOutputId === 'string' || typeof t.midiOutputId === 'number') ? t.midiOutputId : null;
+  o.clockDiv     = CLOCK_DIVS.includes(t.clockDiv) ? t.clockDiv : 'x1';
+  o.punchEnabled = !!t.punchEnabled;
+  o.punchIn      = Number.isInteger(t.punchIn)  ? t.punchIn  : null;
+  o.punchOut     = Number.isInteger(t.punchOut) ? t.punchOut : null;
+  const paramDefs = t.type === 'volca-bass' ? VOLCA_PARAM_DEFAULTS : t.type === '0coast' ? COAST_PARAM_DEFAULTS : {};
+  o.params = { ...(isObj(t.params) ? t.params : {}) };
+  for (const [k, d] of Object.entries(paramDefs)) o.params[k] = clampInt(o.params[k], 0, 127, d);
+  if (t.type === 'crave') {
+    const c = isObj(t.craveConfig) ? t.craveConfig : {};
+    o.craveConfig = {};
+    for (const [k, [lo, hi]] of Object.entries(CRAVE_RANGES)) o.craveConfig[k] = clampInt(c[k], lo, hi, CRAVE_CONFIG_DEFAULTS[k]);
+  }
+  return o;
+}
+
+function normalizeBlocks(raw, trackCount) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const [ti, steps] of Object.entries(raw)) {
+    const t = Number(ti);
+    if (!Number.isInteger(t) || t < 0 || t >= trackCount || !isObj(steps)) continue;
+    out[t] = {};
+    for (const [si, bl] of Object.entries(steps)) {
+      const s = Number(si);
+      if (!Number.isInteger(s) || s < 0 || s > 255 || !isObj(bl)) continue;
+      const b = { ...bl };
+      if ('audioBuffer' in b) b.audioBuffer = null;           // audio is never stored in a scene file
+      for (const [k, d] of [['note', 60], ['velocity', 100]]) {
+        if (!(k in b)) continue;
+        if (typeof b[k] === 'number' && isFinite(b[k])) b[k] = clampInt(b[k], 0, 127, d); else delete b[k];
+      }
+      out[t][s] = b;
+    }
+  }
+  return out;
+}
+
+// Turns whatever a scene file contained into data the app can safely use, or
+// throws a readable error. Pure: it never touches `state`, so a bad file can
+// not leave the app half-loaded.
+function normalizeScene(raw) {
+  if (!isObj(raw) || !(Array.isArray(raw.seqTracks) || Array.isArray(raw.plTracks))) {
+    throw new Error('This file is not a PPPlayer scene.');
+  }
+  if (typeof raw.version === 'number' && raw.version > SCENE_VERSION) {
+    throw new Error('This scene was saved by a newer PPPlayer (scene format ' + raw.version + ').');
+  }
+  for (const k of ['seqTracks', 'plTracks']) {
+    if (raw[k] !== undefined && !Array.isArray(raw[k])) throw new Error('The scene is damaged (' + k + ' is not a list).');
+  }
+  const seqTracks = (Array.isArray(raw.seqTracks) ? raw.seqTracks : []).slice(0, 64)
+    .map((t, i) => normalizeTrack(isObj(t) ? t : {}, i, true));
+  const plTracks = Array.isArray(raw.plTracks)
+    ? raw.plTracks.slice(0, 64).map((t, i) => normalizeTrack(isObj(t) ? t : {}, i, false))
+    : [normalizeTrack({}, 0, false)];
+  const seqBlocks = normalizeBlocks(raw.seqBlocks, seqTracks.length);
+  const plBlocks  = normalizeBlocks(raw.plBlocks,  plTracks.length);
+
+  // FX: every value present, typed, and inside the range of its knob.
+  const fx = {};
+  for (const [group, defs] of Object.entries(FX_DEFAULTS)) {
+    const src = isObj(raw.fx) && isObj(raw.fx[group]) ? raw.fx[group] : {};
+    fx[group] = {};
+    for (const [p, d] of Object.entries(defs)) {
+      fx[group][p] = typeof d === 'boolean' ? (typeof src[p] === 'boolean' ? src[p] : d) : clampNum(src[p], 0, 1, d);
+    }
+  }
+  Object.values(KNOB_DEFS).forEach(({ path: [, group, prop], min, max }) => {
+    fx[group][prop] = Math.max(min, Math.min(max, fx[group][prop]));
+  });
+
+  // Audio blocks whose sound cannot come back (audio is not stored in scene files).
+  let silentSamples = 0;
+  [seqBlocks, plBlocks].forEach(all => Object.values(all).forEach(row => Object.values(row).forEach(b => {
+    if (b.type === 'upload' || b.type === 'record') silentSamples++;
+  })));
+
+  return {
+    bpm:   clampInt(raw.bpm, 40, 300, 120),
+    steps: clampInt(raw.steps, 1, 64, 8),
+    loop:  ['1', 'n', 'inf'].includes(raw.loop) ? raw.loop : 'inf',
+    loopN: clampInt(raw.loopN, 1, 99, 4),
+    plTracks, seqTracks, plBlocks, seqBlocks, fx,
+    midi: isObj(raw._midi) ? raw._midi : null,
+    silentSamples,
+  };
+}
+
+// Loading swaps the whole scene, so everything that points at "the track I was
+// just working on" must be cleared, or it would aim at a different track, or
+// at one that no longer exists.
+function resetTransientUi() {
+  if (volcaOpenTi !== null) closeVolcaOverlay();
+  if (openBlock) closeOverlay();
+  liveArmedTi = null; lenArmedTi = null; copySourceTi = null; selectedStep = null;
+  pendingActivations = new Set();
+  trackCursors = {}; pendingTrackLenChange = {}; appliedLenChangeThisTick = [];
+}
+
 async function sceneSave() {
-  const data = JSON.stringify(getSerializableState(), null, 2);
+  let data;
   try {
+    data = JSON.stringify(getSerializableState(), null, 2);
+  } catch (e) {
+    showToast('SAVE FAILED: the scene could not be read (' + e.message + '). Nothing was written.', 'error');
+    console.error('Scene save failed:', e);
+    return;
+  }
+  try {
+    if (!window.showSaveFilePicker) throw new Error('this browser cannot save scene files. Use Chrome or Edge.');
     if (!sceneFileHandle) {
       sceneFileHandle = await window.showSaveFilePicker({
         suggestedName: (sceneName === 'untitled' ? 'my-scene' : sceneName) + '.ppscene',
@@ -4377,66 +4534,107 @@ async function sceneSave() {
     nameEl.classList.remove('scene-flash');
     void nameEl.offsetWidth;
     nameEl.classList.add('scene-flash');
+    hideToast();
   } catch(e) {
-    if (e.name !== 'AbortError') console.error('Scene save failed:', e);
+    if (e.name === 'AbortError') return;                        // the user cancelled the dialog
+    // A handle that failed (file moved, permission revoked) must not trap every
+    // later save: forget it, so the next save asks for a location again.
+    sceneFileHandle = null;
+    const why = String(e.message || e).replace(/\.?\s*$/, '.');
+    showToast('SAVE FAILED: ' + why + ' Your scene was NOT written.' + (window.showSaveFilePicker ? ' Press SAVE again to choose a new location.' : ''), 'error');
+    console.error('Scene save failed:', e);
   }
 }
 
 async function sceneLoad() {
+  let handle;
   try {
-    const [handle] = await window.showOpenFilePicker({
+    [handle] = await window.showOpenFilePicker({
       types: [{ description: 'PPPlayer Scene', accept: { 'application/json': ['.ppscene', '.json'] } }],
       multiple: false,
     });
+  } catch (e) {
+    if (e.name === 'AbortError') return;                        // the user cancelled the dialog
+    showToast('LOAD FAILED: ' + (window.showOpenFilePicker ? String(e.message || e) : 'this browser cannot open scene files. Use Chrome or Edge.'), 'error');
+    console.error('Scene load failed:', e);
+    return;
+  }
+
+  // Read and check the whole file BEFORE touching the app, so that a bad file
+  // changes nothing: no half-loaded scene and no wiped session.
+  let scene;
+  try {
     const file = await handle.getFile();
-    const loaded = JSON.parse(await file.text());
+    if (file.size > 64 * 1024 * 1024) throw new Error('This file is far too large to be a scene.');
+    scene = normalizeScene(JSON.parse(await file.text()));
+  } catch (e) {
+    const why = e instanceof SyntaxError ? 'The file is damaged or is not a scene file.' : e.message;
+    showToast('LOAD FAILED: ' + why + ' Nothing was changed.', 'error');
+    console.error('Scene load failed:', e);
+    return;
+  }
 
-    if (state.playing || state.paused) stopPlay();
+  hideToast();
+  if (state.playing || state.paused) stopPlay();
+  resetTransientUi();
 
-    state.bpm      = loaded.bpm      ?? 120;
-    state.steps    = loaded.steps    ?? 8;
-    state.loop     = loaded.loop     ?? 'inf';
-    state.loopN    = loaded.loopN    ?? 4;
-    state.playing  = false;
-    state.paused   = false;
-    state.playhead = -1;
-    state.trackPlayheads = {};
-    state.plTracks  = loaded.plTracks  ?? [];
-    state.seqTracks = loaded.seqTracks ?? [];
-    state.plBlocks  = loaded.plBlocks  ?? {};
-    state.seqBlocks = loaded.seqBlocks ?? {};
-    if (loaded.fx) state.fx = loaded.fx;
+  state.bpm      = scene.bpm;
+  state.steps    = scene.steps;
+  state.loop     = scene.loop;
+  state.loopN    = scene.loopN;
+  state.playing  = false;
+  state.paused   = false;
+  state.playhead = -1;
+  state.trackPlayheads = {};
+  state.plTracks  = scene.plTracks;
+  state.seqTracks = scene.seqTracks;
+  state.plBlocks  = scene.plBlocks;
+  state.seqBlocks = scene.seqBlocks;
+  state.fx        = scene.fx;
 
-    // Disconnect stale gain nodes
-    Object.keys(trackGains).forEach(k => {
-      try { trackGains[k].disconnect(); } catch(e) {}
-      delete trackGains[k];
-    });
+  // The loaded scene is the new starting point for undo: without this, Undo
+  // would reach back into the previous scene's history.
+  history = []; historyIndex = -1;
+  commitHistory();
 
+  // Disconnect stale gain nodes
+  Object.keys(trackGains).forEach(k => {
+    try { trackGains[k].disconnect(); } catch(e) {}
+    delete trackGains[k];
+  });
+
+  try {
     setBPM(state.bpm);
-
     document.querySelectorAll('#steps-pills .pill').forEach(p =>
       p.classList.toggle('active', +p.dataset.steps === state.steps));
-
     document.querySelectorAll('.loop-pill').forEach(p =>
       p.classList.toggle('active', p.dataset.loop === state.loop));
-
     applyFX();
     restoreKnobUI();
-    await restoreMidiSettings(loaded._midi);
-    // Re-sync every hardware track's device config (CC params / the
-    // Crave's Configure Parameters SysEx) to match what was just loaded —
-    // must come after restoreMidiSettings, which is what populates
-    // midiAccess/midiOut in the first place.
+  } catch (e) {
+    console.error('Scene loaded, but refreshing the controls failed:', e);
+  }
+
+  sceneFileHandle = handle;
+  sceneName = handle.name.replace(/\.(ppscene|json)$/i, '');
+  document.getElementById('scene-name').textContent = sceneName;
+  render();   // draw the scene first; MIDI restore below can wait on a permission prompt
+
+  if (scene.silentSamples) {
+    const n = scene.silentSamples;
+    showToast('Scene loaded. ' + n + (n === 1 ? ' sample block is' : ' sample blocks are') +
+              ' silent: audio is not stored in scene files yet.', 'warn');
+  }
+
+  try {
+    await restoreMidiSettings(scene.midi);
+    // Re-sync every hardware track's device config (CC params / the Crave's
+    // Configure Parameters SysEx) to what was just loaded. Must come after
+    // restoreMidiSettings, which is what populates midiAccess/midiOut.
     flushAllHardwareConfig();
-
-    sceneFileHandle = handle;
-    sceneName = handle.name.replace(/\.(ppscene|json)$/i, '');
-    document.getElementById('scene-name').textContent = sceneName;
-
-    render();
-  } catch(e) {
-    if (e.name !== 'AbortError') console.error('Scene load failed:', e);
+  } catch (e) {
+    console.error('Scene loaded, but the MIDI/hardware sync failed:', e);
+    showToast('Scene loaded, but syncing MIDI/hardware failed: ' + e.message, 'warn');
   }
 }
 
