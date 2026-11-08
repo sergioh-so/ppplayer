@@ -1,0 +1,10 @@
+# macOS and tooling
+.DS_Store
+.claude/
+
+# local rollback snapshots (git is the history now) and test-only harness
+ppplayer-v[0-9]*-*.html
+clatter-spike/
+
+# your own scenes (and their samples) stay yours: add one on purpose with `git add -f`
+scene/
