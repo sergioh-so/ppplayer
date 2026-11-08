@@ -73,14 +73,19 @@
     .clatter-count { font-size: 10px; letter-spacing: 0.06em; color: var(--text-dim); }
     .clatter-head-cells { flex: 1; display: flex; gap: 3px; align-self: stretch; }
     .cl-sum { flex: 1; min-width: 40px; background: var(--surface-2); }
-    .cl-sum.has { background: rgba(163,230,53, calc(0.12 + var(--n, 0) * 0.5)); }
+    .cl-sum.has { background: rgba(163,230,53, calc(0.10 + var(--n, 0) * 0.40)); }
     .cl-sum.playing { background: #a3e635; }
     .clatter-row { min-height: 40px; }
     .clatter-row .track-ctrl { gap: 2px; padding: 3px 8px 3px 0; }
     .clatter-name { flex: 1; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--text); }
     .clatter-sub { display: flex; align-items: center; gap: 8px; }
     .clatter-sub .clk-pills, .clatter-sub .steplen-row { padding: 0; }
-    .cl-vel { position: absolute; left: 0; right: 0; bottom: 0; background: #a3e635; opacity: 0.85; pointer-events: none; }
+    /* A hit is a soft lime tint with a slim bar at the foot; a louder hit tints stronger and the bar grows and brightens.
+       The step being played turns solid, so it is the only strong thing on the grid. */
+    .voc-grid-step.cl-step.vg-filled { background: rgba(163,230,53, calc(0.05 + var(--vel, 0.8) * 0.17)); }
+    .voc-grid-step.cl-step.vg-filled.vg-playing { background: #a3e635; }
+    .cl-vel { position: absolute; left: 0; right: 0; bottom: 0; height: calc(3px + var(--vel, 0.8) * 5px); background: #a3e635; opacity: calc(0.3 + var(--vel, 0.8) * 0.7); pointer-events: none; }
+    .voc-grid-step.cl-step.vg-playing .cl-vel { opacity: 0; }
 
     /* ── Clatter overlay ───────────────────────────────────────────── */
     .clatter-panel { width: 940px; }
@@ -4906,9 +4911,9 @@ function buildClatterRow(tr, ti, maxSteps) {
     if (bl) {
       const v = Math.max(1, Math.min(127, bl.velocity ?? 100));
       cell.style.setProperty('--acc', A);
-      cell.style.setProperty('--acc-bg', 'rgba(163,230,53,0.10)');
       cell.style.setProperty('--acc-border', 'rgba(163,230,53,0.30)');
-      cell.innerHTML = `<div class="cl-vel" style="height:${Math.round(v / 127 * 100)}%"></div>`;
+      cell.style.setProperty('--vel', (v / 127).toFixed(3));          // 0-1: drives the tint and the bar
+      cell.innerHTML = '<div class="cl-vel"></div>';
       cell.title = 'Velocity ' + v + ' · right-click to change · drag to move';
     }
     wireBlockDragDrop(cell, 'seq', ti, s, !!bl);
