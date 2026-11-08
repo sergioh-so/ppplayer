@@ -3,6 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!--
+    PPPlayer
+    Copyright (C) 2026 Sergio Caruso
+    SPDX-License-Identifier: GPL-3.0-only
+
+    This program is free software: you can redistribute it and/or modify it under the
+    terms of the GNU General Public License, version 3 only, as published by the Free
+    Software Foundation. It is distributed in the hope that it will be useful, but
+    WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+    FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file or
+    https://www.gnu.org/licenses/gpl-3.0.html
+  -->
   <title>PPPlayer</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -771,6 +783,12 @@
     .volca-panel.coast-mode .voc-rec-btn.active { border-color:#06aed4; color:#06aed4; background:rgba(6,174,212,0.1); }
     .volca-panel.coast-mode .voc-ch-pill.active { border-color:#06aed4; color:#06aed4; background:rgba(6,174,212,0.08); }
 
+    /* Crave: magenta accent overrides when overlay is in crave-mode */
+    .volca-panel.crave-mode .voc-slider::-webkit-slider-thumb { background: #ec4899; }
+    .volca-panel.crave-mode .voc-rec-btn.active { border-color:#ec4899; color:#ec4899; background:rgba(236,72,153,0.1); }
+    .volca-panel.crave-mode .voc-ch-pill.active { border-color:#ec4899; color:#ec4899; background:rgba(236,72,153,0.08); }
+    .volca-panel.crave-mode .toggle-switch.on { background:#ec4899; }
+
     /* Global press/click feedback — one shared treatment for every clickable
        control instead of hand-tuning each, so pressing anything reads
        consistently regardless of that element's own colors. */
@@ -874,6 +892,7 @@
       <button class="track-action-btn add" id="btn-add-seq-track">+ Add track</button>
       <button class="track-action-btn add" id="btn-add-volca-track" style="color:#f59e0b;border-color:rgba(245,158,11,0.35)">+ VOLCA</button>
       <button class="track-action-btn add" id="btn-add-coast-track" style="color:#06aed4;border-color:rgba(6,174,212,0.35)">+ 0-COAST</button>
+      <button class="track-action-btn add" id="btn-add-crave-track" style="color:#ec4899;border-color:rgba(236,72,153,0.35)">+ CRAVE</button>
       <button class="track-action-btn remove" id="btn-remove-seq-track">− Remove</button>
       <button class="track-action-btn clear-grid" id="btn-clear-grid">✕ Clear grid</button>
     </div>
@@ -1189,7 +1208,11 @@ let history = [];
 let historyIndex = -1;
 
 function cloneTracks(tracks) {
-  return tracks.map(t => ({ ...t, params: t.params ? { ...t.params } : undefined }));
+  return tracks.map(t => ({
+    ...t,
+    params: t.params ? { ...t.params } : undefined,
+    craveConfig: t.craveConfig ? { ...t.craveConfig } : undefined,
+  }));
 }
 function cloneBlocks(blocks) {
   const out = {};
@@ -1258,7 +1281,11 @@ let lenArmedTi = null;
 let dragPreview = null;
 
 // ── Track-to-track sequence copy ────────────────────────────────────────
-function isMidiTrackType(tr) { return tr.type === 'volca-bass' || tr.type === '0coast'; }
+function isMidiTrackType(tr) { return tr.type === 'volca-bass' || tr.type === '0coast' || tr.type === 'crave'; }
+// Crave has no slide/portamento concept — this returns null for it, meaning
+// "no slide data to carry, and nowhere to put any coming in."
+function slideKeyFor(tr) { return tr.type === '0coast' ? 'portamento' : tr.type === 'volca-bass' ? 'slide' : null; }
+function midiBlockTypeFor(tr) { return tr.type === '0coast' ? 'coast-note' : tr.type === 'volca-bass' ? 'volca-note' : 'crave-note'; }
 
 function pasteTrackSequence(fromTi, toTi) {
   const src = state.seqTracks[fromTi];
@@ -1273,13 +1300,13 @@ function pasteTrackSequence(fromTi, toTi) {
   const srcBlocks = state.seqBlocks[fromTi] || {};
   const newBlocks = {};
   if (srcIsMidi) {
-    const srcIsCoast = src.type === '0coast';
-    const dstIsCoast = dst.type === '0coast';
-    const srcSlideKey = srcIsCoast ? 'portamento' : 'slide';
-    const dstSlideKey = dstIsCoast ? 'portamento' : 'slide';
-    const dstBlockType = dstIsCoast ? 'coast-note' : 'volca-note';
+    const srcSlideKey = slideKeyFor(src);
+    const dstSlideKey = slideKeyFor(dst);
+    const dstBlockType = midiBlockTypeFor(dst);
     Object.entries(srcBlocks).forEach(([step, bl]) => {
-      newBlocks[step] = { type: dstBlockType, note: bl.note, velocity: bl.velocity, [dstSlideKey]: bl[srcSlideKey] || false };
+      const block = { type: dstBlockType, note: bl.note, velocity: bl.velocity };
+      if (dstSlideKey) block[dstSlideKey] = srcSlideKey ? (bl[srcSlideKey] || false) : false;
+      newBlocks[step] = block;
     });
   } else {
     Object.entries(srcBlocks).forEach(([step, bl]) => { newBlocks[step] = { ...bl }; });
@@ -1341,7 +1368,7 @@ async function ensureAudio() {
 function ensureTrackGain(ti) {
   if (trackGains[ti]) return;
   const tr = state.seqTracks[ti];
-  if (tr && (tr.type === 'volca-bass' || tr.type === '0coast')) return;
+  if (tr && isMidiTrackType(tr)) return;
   const g  = new Tone.Gain(tr.muted ? 0 : tr.vol/100);
   g.connect(masterOut); g.connect(reverbFX); g.connect(delayFX);
   trackGains[ti] = g;
@@ -1537,6 +1564,19 @@ function playMidiNote(track, block, time, ti) {
     if (!block.portamento) {
       out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88);
     }
+    return;
+  }
+  if (track.type === 'crave') {
+    if (block.type !== 'crave-note' || block.note == null) return;
+    const out = getVolcaOutput(track.midiOutputId);
+    if (!out) { if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note }); return; }
+    const ch = ((track.midiChannel||1) - 1) & 0xF;
+    const vel = block.velocity ?? 100;
+    const perfTime = Math.max(0, time * 1000 + audioPerfOffset);
+    out.send([0x90 | ch, block.note, vel], perfTime);
+    if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note, ch, out });
+    scheduleFlash();
+    out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88);
   }
 }
 
@@ -1578,7 +1618,7 @@ function playStep(time,tick) {
     // position would silently drift and jump out of phase on unmute.
     const audible = !track.muted && !(anySolo && !track.solo);
 
-    if (track.type === 'volca-bass' || track.type === '0coast') {
+    if (isMidiTrackType(track)) {
       const div = track.clockDiv || 'x1';
       const blocks = state.seqBlocks[ti] || {};
       const fireOne = (offsetSec) => {
@@ -1648,7 +1688,11 @@ function finishPlayback() {
 async function initMIDI() {
   if (!navigator.requestMIDIAccess) { alert('Web MIDI requires Chrome or Edge.'); return false; }
   try {
-    midiAccess = await navigator.requestMIDIAccess();
+    // sysex:true is required for the Crave's Configure Parameters SysEx
+    // messages (craveSendConfig()) to actually reach the output — without
+    // it, output.send() silently fails on any 0xF0...0xF7 message. This
+    // may prompt an extra, more explicit permission dialog in Chrome/Edge.
+    midiAccess = await navigator.requestMIDIAccess({ sysex: true });
     populateMIDIOutputs();
     populateMIDIInputs();
     midiAccess.onstatechange = (e) => {
@@ -1731,7 +1775,7 @@ function handleMidiInMessage(e) {
   }
   if (liveArmedTi === null) return;
   const tr = state.seqTracks[liveArmedTi];
-  if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
+  if (!tr || !isMidiTrackType(tr)) return;
   const [status, d1, d2] = e.data;
   const cmd = status & 0xF0;
   const out = getVolcaOutput(tr.midiOutputId);
@@ -1877,7 +1921,7 @@ function withRenderTiming(fn) {
 function panicAllNotes() {
   const sentTo = new Set();
   state.seqTracks.forEach(tr => {
-    if (tr.type !== 'volca-bass' && tr.type !== '0coast') return;
+    if (!isMidiTrackType(tr)) return;
     const out = getVolcaOutput(tr.midiOutputId);
     if (!out) return;
     const ch = ((tr.midiChannel || 1) - 1) & 0xF;
@@ -1905,14 +1949,15 @@ function captureLiveNote(ti, note, velocity) {
   const si = state.trackPlayheads[ti];
   if (si == null) return; // this track hasn't ticked yet (e.g. the instant after Play)
   const tr = state.seqTracks[ti];
-  if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
+  if (!tr || !isMidiTrackType(tr)) return;
   if (tr.punchEnabled && (si < tr.punchIn || si > tr.punchOut)) return;
-  const isCoast   = tr.type === '0coast';
-  const blockType = isCoast ? 'coast-note' : 'volca-note';
-  const slideKey  = isCoast ? 'portamento' : 'slide';
+  const blockType = midiBlockTypeFor(tr);
+  const slideKey  = slideKeyFor(tr);
   if (!state.seqBlocks[ti]) state.seqBlocks[ti] = {};
   const prev = state.seqBlocks[ti][si];
-  state.seqBlocks[ti][si] = { type: blockType, note, velocity, [slideKey]: prev ? (prev[slideKey]||false) : false };
+  const block = { type: blockType, note, velocity };
+  if (slideKey) block[slideKey] = prev ? (prev[slideKey]||false) : false;
+  state.seqBlocks[ti][si] = block;
   renderSeqZone();
   if (volcaOpenTi === ti) renderVolcaStepGrid();
   commitHistory();
@@ -1977,7 +2022,7 @@ function startTrackClocks() {
   audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
   const sentStart = new Set();
   state.seqTracks.forEach(track => {
-    if (track.type !== 'volca-bass' && track.type !== '0coast') return;
+    if (!isMidiTrackType(track)) return;
     const out = getVolcaOutput(track.midiOutputId);
     if (!out) return;
     const interval = CLK_INTERVAL[track.clockDiv || 'x1'] || '24n';
@@ -2085,6 +2130,11 @@ async function startPlay() {
   if (state.playing) return;
   await ensureAudio();
   panicAllNotes();
+  // Re-assert every hardware track's device config (CC params, or the
+  // Crave's Configure Parameters SysEx) at the top of every Play — covers
+  // "loaded a scene, then power-cycled the hardware, then hit Play without
+  // reloading." Cheap: a handful of MIDI messages per hardware track.
+  flushAllHardwareConfig();
   debugSessionStartMs = performance.now();
   if (debugMonitorOn) debugLogLine('▶ PLAY START');
   state.playing  = true;
@@ -2285,6 +2335,30 @@ document.getElementById('btn-add-coast-track').addEventListener('click', () => {
   render();
   commitHistory();
 });
+document.getElementById('btn-add-crave-track').addEventListener('click', () => {
+  if (state.seqTracks.length>=16) return;
+  const id = state.seqTracks.length;
+  const isVariant = state.seqTracks.some(t => t.type === 'crave');
+  state.seqTracks.push({
+    id, name:'CRAVE', type:'crave', muted:isVariant, solo:false, vol:100, steps:null, loopStart:0,
+    midiChannel:3, midiOutputId:null, clockDiv:'x1',
+    punchEnabled:false, punchIn:null, punchOut:null,
+    params:{},
+    // The Crave's own "Configure Parameters" reset to factory default every
+    // power-cycle — this is PPPlayer's stored copy, (re)sent to the hardware
+    // via craveSendConfig() on scene load / play start. Defaults below match
+    // the Crave's own factory defaults, except seqAutoPlay (factory: on) —
+    // left off here since PPPlayer never drives the Crave's onboard sequencer
+    // and don't want it running unprompted.
+    craveConfig:{
+      pitchBendRange:12, midiClockEnable:0, seqAutoPlay:0,
+      clockSource:0, clockType:0, clockEdge:0, assignMode:0,
+      accentThreshold:0x60,
+    }
+  });
+  render();
+  commitHistory();
+});
 document.getElementById('btn-remove-seq-track').addEventListener('click', () => {
   if (state.seqTracks.length<=1) return;
   const ti = state.seqTracks.length-1;
@@ -2325,7 +2399,7 @@ document.getElementById('seq-zone').addEventListener('click', e => {
   if (mute) {
     const ti = +mute.dataset.seqMute;
     const tr = state.seqTracks[ti];
-    const isInstrumentVariant = (tr.type === 'volca-bass' || tr.type === '0coast')
+    const isInstrumentVariant = isMidiTrackType(tr)
       && state.seqTracks.some((t,i) => i !== ti && t.type === tr.type);
     if (isInstrumentVariant && tr.muted) {
       activateInstrumentVariant(ti); // unmuting one variant activates it exclusively
@@ -3093,11 +3167,12 @@ function renderSeqZone() {
     const effLen = resolvedLoopLen(ti, tr);
     const loopEnd = loopStart + effLen; // exclusive
 
-    if (tr.type==='volca-bass' || tr.type==='0coast') {
+    if (isMidiTrackType(tr)) {
       const isCoast = tr.type==='0coast';
-      const accentHex = isCoast ? '#06aed4' : '#f59e0b';
-      const accentAlpha = isCoast ? 'rgba(6,174,212,0.08)' : 'rgba(245,158,11,0.08)';
-      const accentBorder = isCoast ? 'rgba(6,174,212,0.25)' : 'rgba(245,158,11,0.25)';
+      const isCrave = tr.type==='crave';
+      const accentHex = isCrave ? '#ec4899' : isCoast ? '#06aed4' : '#f59e0b';
+      const accentAlpha = isCrave ? 'rgba(236,72,153,0.08)' : isCoast ? 'rgba(6,174,212,0.08)' : 'rgba(245,158,11,0.08)';
+      const accentBorder = isCrave ? 'rgba(236,72,153,0.25)' : isCoast ? 'rgba(6,174,212,0.25)' : 'rgba(245,158,11,0.25)';
       const ctrl=document.createElement('div');ctrl.className='track-ctrl'+(copySourceTi===ti?' copy-source':'');
       ctrl.innerHTML=`
         <div class="track-ctrl-top">
@@ -3131,7 +3206,7 @@ function renderSeqZone() {
           cell.style.setProperty('--acc', accentHex);
           cell.style.setProperty('--acc-bg', accentAlpha);
           cell.style.setProperty('--acc-border', accentBorder);
-          const indicator = isCoast ? (bl.portamento?'<div class="vg-slide">P</div>':'') : (bl.slide?'<div class="vg-slide">~</div>':'');
+          const indicator = isCrave ? '' : isCoast ? (bl.portamento?'<div class="vg-slide">P</div>':'') : (bl.slide?'<div class="vg-slide">~</div>':'');
           cell.innerHTML = `<div class="vg-note" style="color:${accentHex}">${midiNoteName(bl.note)}</div>${indicator}`;
         }
         wireBlockDragDrop(cell, 'seq', ti, s, !!bl);
@@ -3173,6 +3248,7 @@ function trackAccentColor(ti) {
   const tr = state.seqTracks[ti];
   if (tr.type === 'volca-bass') return '#f59e0b';
   if (tr.type === '0coast')     return '#06aed4';
+  if (tr.type === 'crave')      return '#ec4899';
   return COLORS[ti % COLORS.length].hex;
 }
 
@@ -3550,13 +3626,19 @@ function openVolcaOverlay(ti) {
   volcaOpenTi = ti;
   const tr = state.seqTracks[ti];
   const isCoast = tr.type === '0coast';
-  const accentHex = isCoast ? '#06aed4' : '#f59e0b';
+  const isCrave = tr.type === 'crave';
+  const accentHex = isCrave ? '#ec4899' : isCoast ? '#06aed4' : '#f59e0b';
   const panel = document.querySelector('#volca-ov-bg .overlay-panel');
   panel.classList.toggle('coast-mode', isCoast);
+  panel.classList.toggle('crave-mode', isCrave);
   document.querySelector('#volca-ov-bg .overlay-color-dot').style.background = accentHex;
   document.querySelector('#volca-ov-bg .overlay-step').textContent =
-    isCoast ? '· 0-COAST MONOSYNTH' : '· MIDI BASS CONTROLLER';
+    isCrave ? '· CRAVE MONOSYNTH' : isCoast ? '· 0-COAST MONOSYNTH' : '· MIDI BASS CONTROLLER';
   document.getElementById('vov-track-name').textContent = tr.name;
+  // "SYNTH" doesn't fit Crave — it has no CC-controllable synth params, only
+  // global device configuration (see renderCraveConfig()).
+  const synthTabEl = document.querySelector('.v-tab[data-vtab="vsynth"]');
+  if (synthTabEl) synthTabEl.textContent = isCrave ? 'CONFIG' : 'SYNTH';
   setVTab('vseq');
   // reflect this track's current arm state rather than always resetting to STEP REC
   volcaRecMode = (liveArmedTi === ti) ? 'live' : 'step';
@@ -3564,7 +3646,7 @@ function openVolcaOverlay(ti) {
   document.getElementById('voc-btn-step').classList.toggle('active', volcaRecMode==='step');
   renderVolcaStepGrid();
   renderVolcaKeyboard();
-  renderVolcaSynth();
+  if (isCrave) renderCraveConfig(); else renderVolcaSynth();
   renderVolcaMidi();
   document.getElementById('volca-ov-bg').classList.add('open');
 }
@@ -3586,7 +3668,10 @@ function renderVolcaStepGrid() {
   if (volcaOpenTi === null) return;
   const tr     = state.seqTracks[volcaOpenTi];
   const isCoast = tr.type === '0coast';
-  const accent  = isCoast ? '#06aed4' : '#f59e0b';
+  const isCrave = tr.type === 'crave';
+  const accent  = isCrave ? '#ec4899' : isCoast ? '#06aed4' : '#f59e0b';
+  // Crave has no slide/portamento concept — its steps only ever carry a note+velocity.
+  const hasSlide = !isCrave;
   const slideKey = isCoast ? 'portamento' : 'slide';
   const slideOnChar  = isCoast ? 'P' : '⟿';
   const slideOffChar = isCoast ? 'p' : '~';
@@ -3622,16 +3707,17 @@ function renderVolcaStepGrid() {
       cell.className = 'voc-step-cell' + (bl?' has-note':'');
       cell.dataset.zone = 'seq'; cell.dataset.ti = volcaOpenTi; cell.dataset.si = s;
       wireBlockDragDrop(cell, 'seq', volcaOpenTi, s, !!bl);
-      const hasToggle = bl && bl[slideKey];
+      const hasToggle = hasSlide && bl && bl[slideKey];
       cell.innerHTML = `
         <div class="voc-step-note" style="color:${bl?accent:'var(--text-dim)'}">
           ${bl ? midiNoteName(bl.note) : '—'}
         </div>
+        ${hasSlide ? `
         <div class="voc-slide-dot" data-slide="${s}"
           style="color:${hasToggle?accent:'var(--text-dim)'};opacity:${bl?1:0.3}"
           title="${hasToggle?slideTitleOn:slideTitleOff}">
           ${hasToggle ? slideOnChar : slideOffChar}
-        </div>
+        </div>` : ''}
         <div class="voc-step-key">${VOC_STEP_KEYS[s] ? VOC_STEP_KEYS[s].toUpperCase() : ''}</div>
       `;
 
@@ -3746,9 +3832,8 @@ function renderVolcaKeyboard() {
 function vocKeyOn(note) {
   if (volcaOpenTi === null) return;
   const tr       = state.seqTracks[volcaOpenTi];
-  const isCoast  = tr.type === '0coast';
-  const blockType = isCoast ? 'coast-note' : 'volca-note';
-  const slideKey  = isCoast ? 'portamento' : 'slide';
+  const blockType = midiBlockTypeFor(tr);
+  const slideKey  = slideKeyFor(tr);
   const out = getVolcaOutput(tr.midiOutputId);
   const ch  = (tr.midiChannel - 1) & 0xF;
   if (out) out.send([0x90 | ch, note, 100]);
@@ -3759,7 +3844,9 @@ function vocKeyOn(note) {
     const si = volcaStepSel;
     if (!state.seqBlocks[volcaOpenTi]) state.seqBlocks[volcaOpenTi] = {};
     const prev = state.seqBlocks[volcaOpenTi][si];
-    state.seqBlocks[volcaOpenTi][si] = { type:blockType, note, velocity: prev ? (prev.velocity ?? 100) : 100, [slideKey]: prev ? (prev[slideKey]||false) : false };
+    const block = { type:blockType, note, velocity: prev ? (prev.velocity ?? 100) : 100 };
+    if (slideKey) block[slideKey] = prev ? (prev[slideKey]||false) : false;
+    state.seqBlocks[volcaOpenTi][si] = block;
     volcaStepSel = Math.min(volcaStepSel + 1, Math.min(effTrackSteps(tr), 16) - 1);
     renderVolcaStepGrid();
     renderSeqZone();
@@ -3821,6 +3908,122 @@ function renderVolcaSynth() {
   });
 }
 
+// The Crave has no MIDI-CC-controllable synth params (its knobs are pure
+// analog) — this tab instead exposes its 8 global "Configure Parameters",
+// pushed to the hardware as one SysEx message via craveSendConfig(). These
+// reset to factory default on every Crave power-cycle, which is exactly
+// why they live in the scene and get re-sent automatically (see
+// flushAllHardwareConfig(), called from sceneLoad()/startPlay()).
+const CRAVE_CLOCK_SOURCES = ['INT','MIDI','USB','EXT','AUTO'];
+const CRAVE_CLOCK_TYPES   = ['1PPS','2PPQ','24PPQN','48PPQN','CV'];
+const CRAVE_ASSIGN_MODES  = [
+  'Accent','Seq Clock','Seq Clock/2','Seq Clock/4',
+  'Seq Step Ramp','Seq Step Saw','Seq Step Triangle','Seq Step Random','Seq Step1 Trigger',
+  'MIDI Velocity','MIDI Channel Pressure','MIDI Pitch Bend',
+  'MIDI CC1','MIDI CC2','MIDI CC4','MIDI CC7',
+];
+
+function renderCraveConfig() {
+  const inner = document.getElementById('voc-synth-inner');
+  if (!inner || volcaOpenTi === null) return;
+  const tr = state.seqTracks[volcaOpenTi];
+  const c  = tr.craveConfig;
+  const selectOptions = (list, current) =>
+    list.map((label, i) => `<option value="${i}"${i===current?' selected':''}>${label}</option>`).join('');
+
+  inner.innerHTML = `
+    <div class="voc-param-group">
+      <div class="voc-group-label">Performance</div>
+      <div class="voc-param-row">
+        <div class="voc-param">
+          <div class="voc-param-name">Pitch Bend Range</div>
+          <input type="range" min="0" max="12" value="${c.pitchBendRange}" class="voc-slider" id="crave-cfg-pitchBendRange" style="accent-color:#ec4899">
+          <div class="voc-param-val" id="crave-cfg-pitchBendRange-val">${c.pitchBendRange} st</div>
+        </div>
+        <div class="voc-param">
+          <div class="voc-param-name">Accent Threshold</div>
+          <input type="range" min="0" max="127" value="${c.accentThreshold}" class="voc-slider" id="crave-cfg-accentThreshold" style="accent-color:#ec4899">
+          <div class="voc-param-val" id="crave-cfg-accentThreshold-val">${c.accentThreshold}</div>
+        </div>
+      </div>
+    </div>
+    <div class="voc-param-group">
+      <div class="voc-group-label">Clock</div>
+      <div class="voc-midi-row">
+        <span class="voc-midi-lbl">MIDI CLOCK</span>
+        <div class="toggle-switch${c.midiClockEnable?' on':''}" id="crave-cfg-midiClockEnable" title="Accept incoming MIDI clock"></div>
+      </div>
+      <div class="voc-midi-row">
+        <span class="voc-midi-lbl">CLOCK SOURCE</span>
+        <select class="midi-select" id="crave-cfg-clockSource" style="display:block;max-width:160px;">${selectOptions(CRAVE_CLOCK_SOURCES, c.clockSource)}</select>
+      </div>
+      <div class="voc-midi-row">
+        <span class="voc-midi-lbl">CLOCK TYPE</span>
+        <select class="midi-select" id="crave-cfg-clockType" style="display:block;max-width:160px;">${selectOptions(CRAVE_CLOCK_TYPES, c.clockType)}</select>
+      </div>
+      <div class="voc-midi-row">
+        <span class="voc-midi-lbl">CLOCK EDGE</span>
+        <div class="toggle-switch${c.clockEdge?' on':''}" id="crave-cfg-clockEdge" title="Off = Fall, On = Rise"></div>
+      </div>
+    </div>
+    <div class="voc-param-group">
+      <div class="voc-group-label">Sequencer</div>
+      <div class="voc-midi-row">
+        <span class="voc-midi-lbl">AUTO PLAY</span>
+        <div class="toggle-switch${c.seqAutoPlay?' on':''}" id="crave-cfg-seqAutoPlay" title="Auto-play the Crave's own onboard pattern on power-up — PPPlayer doesn't use this, off by default"></div>
+      </div>
+    </div>
+    <div class="voc-param-group">
+      <div class="voc-group-label">Assignable Output</div>
+      <div class="voc-midi-row">
+        <span class="voc-midi-lbl">ASSIGN MODE</span>
+        <select class="midi-select" id="crave-cfg-assignMode" style="display:block;max-width:200px;">${selectOptions(CRAVE_ASSIGN_MODES, c.assignMode)}</select>
+      </div>
+    </div>
+    <div style="font-size:9px;color:var(--text-dim);margin-top:10px;line-height:1.5;">
+      Requires Crave firmware with SysEx Configure Parameters support — update via Behringer's free SynthTool app if these settings don't seem to take.
+    </div>
+  `;
+
+  const bindSlider = (key, suffix) => {
+    const el = document.getElementById('crave-cfg-' + key);
+    if (!el) return;
+    el.addEventListener('input', e => {
+      const v = parseInt(e.target.value);
+      c[key] = v;
+      document.getElementById('crave-cfg-' + key + '-val').textContent = v + suffix;
+      craveSendConfig(volcaOpenTi);
+    });
+  };
+  bindSlider('pitchBendRange', ' st');
+  bindSlider('accentThreshold', '');
+
+  const bindToggle = (key) => {
+    const el = document.getElementById('crave-cfg-' + key);
+    if (!el) return;
+    el.addEventListener('click', () => {
+      c[key] = c[key] ? 0 : 1;
+      el.classList.toggle('on', !!c[key]);
+      craveSendConfig(volcaOpenTi);
+    });
+  };
+  bindToggle('midiClockEnable');
+  bindToggle('clockEdge');
+  bindToggle('seqAutoPlay');
+
+  const bindSelect = (key) => {
+    const el = document.getElementById('crave-cfg-' + key);
+    if (!el) return;
+    el.addEventListener('change', e => {
+      c[key] = parseInt(e.target.value);
+      craveSendConfig(volcaOpenTi);
+    });
+  };
+  bindSelect('clockSource');
+  bindSelect('clockType');
+  bindSelect('assignMode');
+}
+
 function renderVolcaMidi() {
   const inner = document.getElementById('voc-midi-inner');
   if (!inner || volcaOpenTi === null) return;
@@ -3866,7 +4069,7 @@ function renderVolcaMidi() {
   const outSel = document.getElementById('voc-midi-out');
   if (outSel) outSel.addEventListener('change', e => {
     tr.midiOutputId = e.target.value || null;
-    vocFlushCCs(volcaOpenTi);
+    flushTrackHardwareConfig(volcaOpenTi);
   });
   const importBtn = document.getElementById('voc-btn-import-midi');
   if (importBtn) importBtn.addEventListener('click', () => {
@@ -3930,14 +4133,13 @@ function parseMidiFile(arrayBuffer) {
 
 function importMidiToTrack(ti, arrayBuffer) {
   const tr = state.seqTracks[ti];
-  if (!tr || (tr.type !== 'volca-bass' && tr.type !== '0coast')) return;
+  if (!tr || !isMidiTrackType(tr)) return;
   let parsed;
   try { parsed = parseMidiFile(arrayBuffer); } catch (e) { alert('Could not read this MIDI file.'); return; }
 
   const stepTicks = parsed.ppq / 4; // 16th-note step size
-  const isCoast   = tr.type === '0coast';
-  const blockType = isCoast ? 'coast-note' : 'volca-note';
-  const slideKey  = isCoast ? 'portamento' : 'slide';
+  const blockType = midiBlockTypeFor(tr);
+  const slideKey  = slideKeyFor(tr);
   const newBlocks = {};
   let dropped = 0;
   const effLen = effTrackSteps(tr);
@@ -3945,7 +4147,9 @@ function importMidiToTrack(ti, arrayBuffer) {
   parsed.notes.filter(n => n.on).forEach(n => {
     const step = Math.round(n.tick / stepTicks);
     if (step < 0 || step >= effLen) { dropped++; return; }
-    newBlocks[step] = { type: blockType, note: n.note, velocity: n.velocity, [slideKey]: false };
+    const block = { type: blockType, note: n.note, velocity: n.velocity };
+    if (slideKey) block[slideKey] = false;
+    newBlocks[step] = block;
   });
 
   state.seqBlocks[ti] = newBlocks;
@@ -3971,7 +4175,53 @@ function vocFlushCCs(ti) {
   const out = getVolcaOutput(tr.midiOutputId);
   if (!out) return;
   const ch = (tr.midiChannel - 1) & 0xF;
-  VOLCA_CCS.forEach(cc => out.send([0xB0 | ch, cc.cc, tr.params[cc.key] ?? 64]));
+  const ccList = tr.type === '0coast' ? COAST_CCS : VOLCA_CCS;
+  ccList.forEach(cc => out.send([0xB0 | ch, cc.cc, tr.params[cc.key] ?? 64]));
+}
+
+// Builds and sends the Crave's 8 "Configure Parameters" as one combined
+// SysEx write (Behringer mfr ID 00 20 32, Crave device ID 00 01 05). These
+// settings reset to factory default every Crave power-cycle — tr.craveConfig
+// is the single source of truth and this is how it gets (re)pushed to the
+// hardware. No MIDI-channel byte: this message is channel-agnostic, unlike
+// Note On/Off and CC sends.
+function craveSendConfig(ti) {
+  const tr = state.seqTracks[ti];
+  if (!tr || tr.type !== 'crave') return;
+  const out = getVolcaOutput(tr.midiOutputId);
+  if (!out) return;
+  const c = tr.craveConfig;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v | 0));
+  const bytes = [
+    0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x05, 0x76,
+    clamp(c.pitchBendRange, 0, 12),   // D0
+    0x00,                              // D1 fixed
+    clamp(c.midiClockEnable, 0, 1),   // D2
+    clamp(c.seqAutoPlay, 0, 1),       // D3
+    clamp(c.clockSource, 0, 4),       // D4
+    clamp(c.clockType, 0, 4),         // D5
+    clamp(c.clockEdge, 0, 1),         // D6
+    clamp(c.assignMode, 0, 15),       // D7
+    clamp(c.accentThreshold, 0, 127), // D8
+    0xF7,
+  ];
+  out.send(bytes);
+  if (debugMonitorOn) debugLogLine(`[CRAVE CONFIG] → ${out.name || out.id}: ${bytes.map(b=>b.toString(16).padStart(2,'0')).join(' ')}`);
+}
+
+// Pushes whatever hardware-config state a track holds — CC params for
+// volca-bass/0coast, the Configure Parameters SysEx for Crave — out to its
+// MIDI output. Called on scene load and on Play start (see sceneLoad()/
+// startPlay()) so the hardware always matches the scene regardless of what
+// happened to it physically (power cycles, output re-patching) in between.
+function flushTrackHardwareConfig(ti) {
+  const tr = state.seqTracks[ti];
+  if (!tr) return;
+  if (tr.type === 'volca-bass' || tr.type === '0coast') vocFlushCCs(ti);
+  else if (tr.type === 'crave') craveSendConfig(ti);
+}
+function flushAllHardwareConfig() {
+  state.seqTracks.forEach((_, ti) => flushTrackHardwareConfig(ti));
 }
 
 // Keyboard shortcut: q-h selects steps, Del/Backspace clears
@@ -4187,6 +4437,11 @@ async function sceneLoad() {
     applyFX();
     restoreKnobUI();
     await restoreMidiSettings(loaded._midi);
+    // Re-sync every hardware track's device config (CC params / the
+    // Crave's Configure Parameters SysEx) to match what was just loaded —
+    // must come after restoreMidiSettings, which is what populates
+    // midiAccess/midiOut in the first place.
+    flushAllHardwareConfig();
 
     sceneFileHandle = handle;
     sceneName = handle.name.replace(/\.(ppscene|json)$/i, '');
