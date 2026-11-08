@@ -1173,23 +1173,10 @@ const state = {
   plTracks: [
     { id:0, name:'PLAYLIST 1', muted:false, solo:false, vol:75 },
   ],
-  seqTracks: [
-    { id:0, name:'TRACK 1', muted:false, solo:false, vol:85, steps:null, loopStart:0 },
-    { id:1, name:'TRACK 2', muted:false, solo:false, vol:75, steps:null, loopStart:0 },
-    { id:2, name:'TRACK 3', muted:false, solo:false, vol:70, steps:null, loopStart:0 },
-    { id:3, name:'TRACK 4', muted:false, solo:false, vol:80, steps:null, loopStart:0 },
-  ],
+  // The sequencer starts empty: tracks are added with the "+" buttons.
+  seqTracks: [],
   plBlocks: { 0: {} },
-  seqBlocks: {
-    0: { 0:{type:'upload',label:'KICK',audioBuffer:null}, 2:{type:'upload',label:'KICK',audioBuffer:null},
-         4:{type:'upload',label:'KICK',audioBuffer:null}, 6:{type:'upload',label:'KICK',audioBuffer:null} },
-    1: { 2:{type:'upload',label:'SNARE',audioBuffer:null}, 6:{type:'upload',label:'SNARE',audioBuffer:null} },
-    2: { 0:{type:'upload',label:'HH',audioBuffer:null}, 1:{type:'upload',label:'HH',audioBuffer:null},
-         2:{type:'upload',label:'HH',audioBuffer:null}, 3:{type:'upload',label:'HH',audioBuffer:null},
-         4:{type:'upload',label:'HH',audioBuffer:null}, 5:{type:'upload',label:'HH',audioBuffer:null},
-         6:{type:'upload',label:'HH',audioBuffer:null}, 7:{type:'upload',label:'HH',audioBuffer:null} },
-    3: {},
-  },
+  seqBlocks: {},
   fx: {
     reverb: { on:false, room:0.4, wet:0.3 },
     delay:  { on:false, time:0.25, feedback:0.35, wet:0.25 },
@@ -2360,7 +2347,7 @@ document.getElementById('btn-add-crave-track').addEventListener('click', () => {
   commitHistory();
 });
 document.getElementById('btn-remove-seq-track').addEventListener('click', () => {
-  if (state.seqTracks.length<=1) return;
+  if (!state.seqTracks.length) return;
   const ti = state.seqTracks.length-1;
   state.seqTracks.pop();
   delete state.seqBlocks[ti];
@@ -2461,7 +2448,7 @@ document.getElementById('seq-zone').addEventListener('click', e => {
 });
 
 function deleteSeqTrack(ti) {
-  if (state.seqTracks.length <= 1) return;
+  if (!state.seqTracks[ti]) return;
   state.seqTracks.splice(ti, 1);
   const newBlocks = {};
   Object.entries(state.seqBlocks).forEach(([k, v]) => {
