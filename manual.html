@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPPlayer — User Guide</title>
+<style>
+  :root {
+    --ink: #0a0a0a;
+    --paper: #f5f4f1;
+    --accent: #5b5bd6;
+    --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--sans);
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+
+  /* ── Top bar ───────────────────────────────────────────── */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 28px;
+    background: rgba(10,10,10,0.92);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: var(--paper);
+    font-family: var(--mono);
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+  }
+  .topbar-dot { width: 6px; height: 6px; background: var(--accent); display: inline-block; margin-right: 8px; }
+  .topbar a { text-decoration: none; opacity: 0.6; }
+  .topbar a:hover { opacity: 1; }
+
+  /* ── Section shell ─────────────────────────────────────── */
+  .sec { padding: 96px 24px; }
+  .sec.tight { padding: 72px 24px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .sec-black { background: var(--ink); color: var(--paper); }
+  .sec-white { background: var(--paper); color: var(--ink); }
+
+  .eyebrow {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.16em;
+    text-transform: uppercase; opacity: 0.5; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .eyebrow::before { content: ''; width: 24px; height: 1px; background: currentColor; opacity: 0.6; }
+
+  .sec h2 {
+    font-size: clamp(30px, 4.2vw, 46px); font-weight: 800;
+    letter-spacing: -0.02em; line-height: 1.05; margin-bottom: 20px;
+  }
+  .sec .lead {
+    font-size: 17px; line-height: 1.65; opacity: 0.82;
+    max-width: 540px; margin-bottom: 40px;
+  }
+  .sec p.body { font-size: 15px; line-height: 1.7; opacity: 0.88; max-width: 560px; margin-bottom: 18px; }
+  .sec .note {
+    font-size: 13px; line-height: 1.6; opacity: 0.6; max-width: 560px;
+    margin-top: 28px; padding-left: 16px; border-left: 2px solid currentColor;
+  }
+
+  /* ── Numbered step list ────────────────────────────────── */
+  .steps { list-style: none; display: grid; gap: 22px; counter-reset: step; max-width: 600px; }
+  .steps li { counter-increment: step; position: relative; padding-left: 48px; font-size: 15px; line-height: 1.6; }
+  .steps li::before {
+    content: counter(step, decimal-leading-zero);
+    position: absolute; left: 0; top: -1px;
+    font-family: var(--mono); font-weight: 600; font-size: 12px;
+    width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+    border: 1.5px solid currentColor; opacity: 0.55;
+  }
+  .steps li b { font-weight: 700; }
+  .steps li code { font-family: var(--mono); font-size: 13px; }
+
+  /* ── Feature grid (label / description pairs) ─────────── */
+  .feat-grid { display: grid; grid-template-columns: 1fr; gap: 24px; max-width: 620px; }
+  @media (min-width: 640px) { .feat-grid.cols-2 { grid-template-columns: 1fr 1fr; } }
+  .feat {
+    border-top: 1.5px solid currentColor; padding-top: 14px;
+  }
+  .feat .k {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em;
+    text-transform: uppercase; opacity: 0.55; margin-bottom: 6px;
+  }
+  .feat .v { font-size: 14.5px; line-height: 1.55; opacity: 0.9; }
+
+  kbd {
+    font-family: var(--mono); font-size: 12px; font-weight: 600;
+    border: 1.5px solid currentColor; padding: 2px 7px; opacity: 0.85;
+  }
+  .pill-ref {
+    display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 700;
+    border: 1.5px solid currentColor; padding: 2px 8px; opacity: 0.85; letter-spacing: 0.03em;
+  }
+
+  /* ── Image placeholder ─────────────────────────────────── */
+  .imgph {
+    border: 1.5px dashed currentColor; opacity: 0.55;
+    padding: 40px 24px; margin-top: 32px; max-width: 640px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em;
+    text-transform: uppercase; display: flex; flex-direction: column; gap: 8px;
+  }
+  .imgph .fn { font-weight: 700; opacity: 1; }
+  .imgph .desc { text-transform: none; letter-spacing: 0; font-size: 12.5px; opacity: 0.85; }
+
+  /* ── Hero ──────────────────────────────────────────────── */
+  .hero { padding: 140px 24px 110px; }
+  .hero h1 {
+    font-size: clamp(40px, 7vw, 76px); font-weight: 800;
+    letter-spacing: -0.03em; line-height: 1.02; margin-bottom: 24px;
+  }
+  .hero h1 span { color: var(--accent); }
+  .hero .sub { font-size: 18px; opacity: 0.75; max-width: 480px; line-height: 1.65; margin-bottom: 12px; }
+  .hero .meta { font-family: var(--mono); font-size: 12px; opacity: 0.45; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 40px; }
+
+  /* ── Two-zone diagram row (used in intro section) ─────── */
+  .zones { display: grid; gap: 16px; max-width: 460px; margin-top: 8px; }
+  .zone-card { border: 1.5px solid currentColor; padding: 18px 20px; }
+  .zone-card .t { font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.55; margin-bottom: 6px; }
+  .zone-card .d { font-size: 14.5px; opacity: 0.9; }
+
+  /* ── Shortcut table ────────────────────────────────────── */
+  .kbtable { display: grid; gap: 14px; max-width: 620px; }
+  .kbrow { display: flex; align-items: baseline; gap: 18px; padding-bottom: 14px; border-bottom: 1px solid currentColor; opacity: 0.95; }
+  .kbrow .keys { flex-shrink: 0; min-width: 140px; }
+  .kbrow .what { font-size: 14px; opacity: 0.82; }
+
+  /* ── Closing ───────────────────────────────────────────── */
+  .closing h2 { font-size: clamp(30px,5vw,52px); }
+  .footer {
+    padding: 40px 24px; text-align: center; font-family: var(--mono);
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.4;
+  }
+
+  @media (max-width: 480px) {
+    .sec { padding: 64px 18px; }
+    .hero { padding: 110px 18px 80px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span><span class="topbar-dot"></span>PPPLAYER — USER GUIDE</span>
+  <a href="#top">↑ Top</a>
+</div>
+
+<!-- ═══════════════════════════════════════════ HERO ═══════════════════════════════════════════ -->
+<section class="sec sec-black hero" id="top">
+  <div class="wrap">
+    <div class="eyebrow">Guide · v3.0</div>
+    <h1>Play<br>everything.<br>From <span>one grid</span>.</h1>
+    <p class="sub">PPPlayer is a browser-based step sequencer with a live streaming playlist built in. This guide walks through every part of it — no jargon, just what to click and why.</p>
+    <div class="meta">10 minute read · No install required</div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 01 OVERVIEW ═══════════════════════════════════════════ -->
+<section class="sec sec-white">
+  <div class="wrap">
+    <div class="eyebrow">01 — The Basics</div>
+    <h2>Two zones, one Play button.</h2>
+    <p class="lead">The whole app is built around two stacked zones that start and stop together. Everything else — MIDI, effects, scenes — supports what happens in these two.</p>
+    <div class="zones">
+      <div class="zone-card">
+        <div class="t">Top — Playlist Zone</div>
+        <div class="d">Rows of streaming links (YouTube, Spotify) that play back-to-back or in loops — your backing tracks, ambience, or a whole set queued up in advance.</div>
+      </div>
+      <div class="zone-card">
+        <div class="t">Bottom — Sequence Zone</div>
+        <div class="d">A BPM-locked step grid for drum hits, samples, and MIDI hardware — build a beat by clicking steps on a timeline.</div>
+      </div>
+    </div>
+    <p class="note">Press <kbd>Space</kbd> (or the ▶ button) and both zones start together, locked to the same tempo.</p>
+    <div class="imgph">
+      <div class="fn">01-full-app-overview.png</div>
+      <div class="desc">Full browser screenshot of PPPlayer with both zones populated — a few playlist rows queued, a few sequencer tracks with patterns painted in. This is the first image people see, so make it the most "finished-looking" one.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 02 PLAYLIST ═══════════════════════════════════════════ -->
+<section class="sec sec-black">
+  <div class="wrap">
+    <div class="eyebrow">02 — Playlist Zone</div>
+    <h2>Queue up your backing tracks.</h2>
+    <p class="lead">Each row in the Playlist zone is its own independent queue of links. Paste in tracks, set how they loop, and let them run alongside your sequence.</p>
+    <ol class="steps">
+      <li><b>Add a row</b> with <span class="pill-ref">+ Add row</span> at the top of the zone.</li>
+      <li><b>Double-click an empty cell</b> to open the link editor, and paste a YouTube or Spotify URL.</li>
+      <li>For YouTube links you can set a <b>Play Region</b> — a start and end time in seconds — so only a clip of the video plays.</li>
+      <li>Choose how the row loops with the <span class="pill-ref">×1</span> / <span class="pill-ref">×N</span> / <span class="pill-ref">∞</span> pills at the top of the zone (play once, repeat a few times, or loop forever).</li>
+      <li>Click <b>M</b> on a row to mute it, or drag its volume bar to set the level.</li>
+      <li>While a row is playing, <b>▶▶</b> skips straight to its next queued clip.</li>
+    </ol>
+    <p class="note">Streams play in the background, separate from PPPlayer's own volume/effects chain — so a paused browser tab or a strict ad-blocker can occasionally interrupt playback. That's the browser, not PPPlayer.</p>
+    <div class="imgph">
+      <div class="fn">02-playlist-link-editor.png</div>
+      <div class="desc">The link-entry overlay open on a cell — URL field, service pill (e.g. "YouTube"), and the Play Region start/end fields visible.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 03 SEQUENCER ═══════════════════════════════════════════ -->
+<section class="sec sec-white">
+  <div class="wrap">
+    <div class="eyebrow">03 — The Sequencer</div>
+    <h2>Build a beat, step by step.</h2>
+    <p class="lead">Each track is a row of steps on a timeline. Click a step to fill it, and it plays every time the loop passes over it.</p>
+    <ol class="steps">
+      <li>Add a track with <span class="pill-ref">+ Add track</span> — this creates a track for your own audio.</li>
+      <li><b>Double-click a step</b> to open it, then either <b>upload</b> an audio file or <b>record from your microphone</b> right there.</li>
+      <li>Once a step has a sound, single-click any other step in that row to copy it there — or <b>drag</b> a filled step onto an empty one to move it (hold <kbd>Alt</kbd> while dragging to copy instead of move).</li>
+      <li>Use each track's <b>M</b> / <b>S</b> buttons to mute or solo it, and drag its volume bar to set the level.</li>
+      <li>Change how many steps are in the grid with the <span class="pill-ref">8 / 16 / 32 / 48</span> pills at the bottom — this is the default length every track follows, unless you give a track its own length (next section).</li>
+    </ol>
+    <p class="note">Recorded or uploaded audio has its own trim editor — drag the waveform's edge handles to select exactly the part that plays, and hit ▶ Preview before confirming.</p>
+    <div class="imgph">
+      <div class="fn">03-sequencer-pattern.png</div>
+      <div class="desc">The Sequence zone with 3–4 tracks, a drum pattern painted across the steps, showing filled vs. empty cells clearly.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 04 LEN / POLYMETER — flagship new feature ═══════════════════════════════════════════ -->
+<section class="sec sec-black">
+  <div class="wrap">
+    <div class="eyebrow">04 — New · Independent Track Loops</div>
+    <h2>Give every track its own loop.</h2>
+    <p class="lead">Normally every track loops at the same length. Turn that off for any track and it runs its own cycle — drifting in and out of phase with the others for patterns that never quite repeat the same way twice.</p>
+    <ol class="steps">
+      <li>Click <b>LEN</b> under a track's name to arm it for editing — a colored outline appears over its active steps, right on the grid.</li>
+      <li><b>Drag the right edge</b> of the outline to change how many steps that track loops over.</li>
+      <li><b>Drag the left edge</b> to change where the loop starts — the loop no longer has to begin on step 1.</li>
+      <li><b>Drag the middle</b> of the outline to slide the whole loop earlier or later without changing its length.</li>
+      <li>Click <b>LEN</b> again to stop editing. Click <b>⟲</b> at any time to reset a track back to the default shared length.</li>
+    </ol>
+    <p class="body" style="margin-top:32px;">Steps outside a track's own loop are dimmed but not deleted — so you can pre-place a note there before stretching the loop out to reach it. And you can do all of this <b>while the sequence is playing</b>: the change lands cleanly the next time that track finishes its current loop, with no glitch and no effect on any other track.</p>
+    <p class="note">Try giving three tracks lengths like 5, 8, and 11 steps and pressing Play — they'll realign only once in a while, generating a pattern that keeps evolving on its own.</p>
+    <div class="imgph">
+      <div class="fn">04-len-outline-drag.png</div>
+      <div class="desc">Close-up of the grid with the LEN outline visible mid-drag on one track — ideally showing it NOT starting at step 1, and the dimmed cells outside its window on neighboring tracks. This is the headline new feature, so it deserves the best screenshot in the whole guide.</div>
+    </div>
+    <div class="imgph">
+      <div class="fn">05-len-armed-closeup.png</div>
+      <div class="desc">Tight close-up of one track's control panel with LEN armed (highlighted) and its range label (e.g. "3–5") visible next to the ⟲ reset button.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 05 VOLCA/0-COAST ═══════════════════════════════════════════ -->
+<section class="sec sec-white">
+  <div class="wrap">
+    <div class="eyebrow">05 — MIDI Hardware Tracks</div>
+    <h2>Sequence real synths.</h2>
+    <p class="lead">Add a <span class="pill-ref">+ VOLCA</span> or <span class="pill-ref">+ 0-COAST</span> track to sequence an external synth over MIDI instead of playing audio in the browser. Click the track's name to open its editor.</p>
+    <div class="feat-grid cols-2">
+      <div class="feat">
+        <div class="k">Step Rec</div>
+        <div class="v">Click a step, then play a note on the on-screen keyboard to place it. Selection auto-advances to the next step.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Live Rec</div>
+        <div class="v">Play along in real time — while the transport runs, every note you play (on-screen or from an external MIDI keyboard) is written into whichever step is currently playing.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Punch</div>
+        <div class="v">Click a start step and an end step to limit Live Rec to just that range, so you can overdub one section without touching the rest.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Import MIDI</div>
+        <div class="v">The track's MIDI tab can import a standard .mid file directly — notes are snapped to the nearest step automatically.</div>
+      </div>
+    </div>
+    <p class="body" style="margin-top:32px;">The <b>SYNTH</b> tab exposes your synth's own parameters as sliders (pitch, filter, envelope, LFO, and more) — moving one sends it live over MIDI. The <b>MIDI</b> tab sets which channel and which output device that specific track uses.</p>
+    <div class="imgph">
+      <div class="fn">06-volca-overlay-sequence.png</div>
+      <div class="desc">The Volca/0-Coast overlay open on its SEQUENCE tab — step grid with a few notes placed, the on-screen keyboard, and the STEP REC / LIVE REC / PUNCH bar visible.</div>
+    </div>
+    <div class="imgph">
+      <div class="fn">07-volca-overlay-synth.png</div>
+      <div class="desc">The same overlay on its SYNTH tab, showing the parameter sliders.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 06 SYNCING EXTERNAL GEAR ═══════════════════════════════════════════ -->
+<section class="sec sec-black">
+  <div class="wrap">
+    <div class="eyebrow">06 — Syncing External Gear</div>
+    <h2>Lock your hardware to PPPlayer's tempo.</h2>
+    <p class="lead">PPPlayer can send MIDI clock to keep outboard gear in time, or follow an external clock instead.</p>
+    <ol class="steps">
+      <li>Plug in your MIDI interface or synth before opening PPPlayer, so your browser can see it.</li>
+      <li>Turn on <b>MIDI OUT</b> in the header — the first time, your browser will ask permission to access MIDI devices.</li>
+      <li>Pick your device from the <b>MIDI OUT</b> dropdown. PPPlayer now sends clock (and Start/Stop) to it automatically whenever you press Play.</li>
+      <li>Want PPPlayer to follow your hardware's tempo instead? Pick a device under <b>MIDI IN</b> and turn on <b>EXT SYNC</b> — the small dot beside it lights up whenever clock pulses are coming in.</li>
+    </ol>
+    <p class="note">Each VOLCA/0-COAST track can also be pointed at its own MIDI output on its MIDI tab, if you're running more than one piece of hardware.</p>
+    <div class="imgph">
+      <div class="fn">08-midi-header-controls.png</div>
+      <div class="desc">Close-up of the header's MIDI OUT / MIDI IN / EXT SYNC controls, ideally with a device actually selected.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 07 TRANSPORT/TEMPO/CLICK ═══════════════════════════════════════════ -->
+<section class="sec sec-white">
+  <div class="wrap">
+    <div class="eyebrow">07 — Transport, Tempo &amp; Click</div>
+    <h2>Playback controls.</h2>
+    <div class="feat-grid cols-2">
+      <div class="feat">
+        <div class="k">Play / Pause / Stop</div>
+        <div class="v">The transport buttons in the header, or just press <kbd>Space</kbd> to play/pause.</div>
+      </div>
+      <div class="feat">
+        <div class="k">BPM</div>
+        <div class="v">Use the ▲▼ arrows, scroll over the number, drag it vertically, or double-click to type an exact value.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Loop</div>
+        <div class="v"><span class="pill-ref">×1</span> plays once, <span class="pill-ref">×N</span> repeats a few times, <span class="pill-ref">∞</span> loops forever. Applies to the whole session, playlist and sequencer together.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Click</div>
+        <div class="v">A metronome click, with its own on/off switch and volume slider, right next to the BPM display.</div>
+      </div>
+    </div>
+    <p class="note">Changing the step count while playing doesn't cut in immediately — it waits for the current loop to finish, so it never glitches mid-phrase.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 08 FX ═══════════════════════════════════════════ -->
+<section class="sec sec-black">
+  <div class="wrap">
+    <div class="eyebrow">08 — Effects</div>
+    <h2>Reverb &amp; delay, for the whole mix.</h2>
+    <p class="lead">Two global effects sit in the FX bar at the bottom — flip each on, then drag its knobs vertically to shape it.</p>
+    <div class="feat-grid cols-2">
+      <div class="feat"><div class="k">Reverb</div><div class="v"><b>Room</b> — the size of the space. <b>Wet</b> — how much reverb is mixed in.</div></div>
+      <div class="feat"><div class="k">Delay</div><div class="v"><b>Time</b> — the gap between echoes. <b>Fdbk</b> — how many repeats. <b>Wet</b> — how much delay is mixed in.</div></div>
+    </div>
+    <div class="imgph">
+      <div class="fn">09-fx-panel.png</div>
+      <div class="desc">The FX bar with reverb and delay both switched on, knobs at interesting positions.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 09 SCENES ═══════════════════════════════════════════ -->
+<section class="sec sec-white">
+  <div class="wrap">
+    <div class="eyebrow">09 — Scenes</div>
+    <h2>Save your set, come back to it later.</h2>
+    <p class="lead">A scene is everything about your current session, saved as a single file on your computer.</p>
+    <ol class="steps">
+      <li>Click <b>SAVE</b> to write a <code>.ppscene</code> file. Right-click SAVE to save a new copy instead of overwriting.</li>
+      <li>Press <kbd>Cmd/Ctrl</kbd> + <kbd>S</kbd> any time for a quick save back to the same file.</li>
+      <li>Click <b>LOAD</b> to open a saved scene and pick up exactly where you left off — tracks, patterns, tempo, effects, and MIDI settings all come back.</li>
+    </ol>
+    <p class="note">Uploaded or recorded audio isn't stored inside the scene file (to keep it small) — those steps will come back empty and need re-uploading. Reference photos and MIDI note patterns, on the other hand, are saved in full.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 10 MORE TRACK TOOLS ═══════════════════════════════════════════ -->
+<section class="sec sec-black">
+  <div class="wrap">
+    <div class="eyebrow">10 — More Track Tools</div>
+    <h2>Small details that add up.</h2>
+    <div class="feat-grid cols-2">
+      <div class="feat"><div class="k">Rename</div><div class="v">Click a track's name to rename it (sample tracks only).</div></div>
+      <div class="feat"><div class="k">Delete</div><div class="v">The <b>✕</b> on a track removes it for good.</div></div>
+      <div class="feat"><div class="k">Copy a pattern</div><div class="v">Click <b>⎘</b> on the track you want to copy from, then click <b>⎘</b> on the track to paste into — this replaces that track's whole pattern.</div></div>
+      <div class="feat"><div class="k">Reference photo</div><div class="v">Click <b>📷</b> to attach a photo to a track — handy for remembering a hardware synth's knob positions for that pattern.</div></div>
+      <div class="feat"><div class="k">Step rate</div><div class="v">On VOLCA/0-COAST tracks, the <span class="pill-ref">÷4 ÷2 ×1 ×2 ×4</span> pills make that track's steps play slower or faster than everyone else's.</div></div>
+      <div class="feat"><div class="k">Undo / Redo</div><div class="v">The header's ↺ ↻ icons step backward and forward through your recent changes.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 11 SHORTCUTS ═══════════════════════════════════════════ -->
+<section class="sec sec-white">
+  <div class="wrap">
+    <div class="eyebrow">11 — Keyboard Shortcuts</div>
+    <h2>For when the mouse is too slow.</h2>
+    <div class="kbtable">
+      <div class="kbrow"><div class="keys"><kbd>Space</kbd></div><div class="what">Play / Pause</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Backspace</kbd></div><div class="what">Clear the currently selected step</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Alt</kbd> + drag</div><div class="what">Copy a step instead of moving it</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>S</kbd></div><div class="what">Quick-save the current scene</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Z</kbd></div><div class="what">Undo</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></div><div class="what">Redo</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Q</kbd>–<kbd>H</kbd></div><div class="what">Select steps 1–16 (while a VOLCA/0-COAST editor is open)</div></div>
+    </div>
+    <p class="note">Stuck on a sync issue? <kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> opens a live diagnostics view you can screenshot when asking for help.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ CLOSING ═══════════════════════════════════════════ -->
+<section class="sec sec-black closing">
+  <div class="wrap">
+    <div class="eyebrow">That's everything</div>
+    <h2>Now go build something that shouldn't loop the same way twice.</h2>
+    <p class="lead">Layer a few tracks, give a couple of them their own loop length, queue up a backing track, and press Play.</p>
+  </div>
+</section>
+
+<div class="footer">PPPlayer — a browser-based music tool by Sergio Caruso</div>
+
+</body>
+</html>
