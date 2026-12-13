@@ -2602,6 +2602,7 @@ document.getElementById('btn-stop').addEventListener('click', stopPlay);
 document.addEventListener('keydown', e => {
   if (['INPUT','BUTTON','TEXTAREA','SELECT'].includes(e.target.tagName) || e.target.id === 'clov-close') return;
   if (document.getElementById('volca-ov-bg')?.classList.contains('open')) return;
+  if (clatterOverlayOpen()) return;                         // the sound editor runs Space itself
   if (e.code==='Space') { e.preventDefault(); state.playing ? pausePlay() : startPlay(); }
   if ((e.key==='Backspace' || e.key==='Delete') && selectedStep) { e.preventDefault(); deleteSelectedStep(); }
 });
@@ -6098,9 +6099,19 @@ document.getElementById('btn-samples').addEventListener('click', async () => {
 document.getElementById('btn-add-clatter-track').addEventListener('click', addClatterGroup);
 wireClatterOverlay();
 document.getElementById('clov-close').addEventListener('click', closeClatterOverlay);
-document.getElementById('clov-close').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeClatterOverlay(); } });
+document.getElementById('clov-close').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeClatterOverlay(); } });   // Space is the transport here, never Close
 document.getElementById('clatter-ov-bg').addEventListener('click', (e) => { if (e.target === document.getElementById('clatter-ov-bg')) closeClatterOverlay(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && clatterOverlayOpen()) { e.preventDefault(); closeClatterOverlay(); } });
+// Space starts or stops the beat from inside the sound editor, exactly like its PLAY / STOP button. The seed field and the menus keep their own Space.
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || !clatterOverlayOpen() || vocOverlayOpen()) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+  if (e.target !== document.body && !(e.target.closest && e.target.closest('#clatter-ov-bg'))) return;   // a dialog opened on top (the debug export) keeps its own Space
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  if (e.target && e.target !== document.body && e.target.blur) e.target.blur();   // else the keyup would press the focused button again
+  (state.playing ? Promise.resolve(stopPlay()) : startPlay()).finally(renderClatterOverlay);
+});
 document.getElementById('btn-samples').addEventListener('contextmenu', (e) => { e.preventDefault(); chooseSamplesFolder(); });
 
 document.getElementById('btn-undo').addEventListener('click', performUndo);
