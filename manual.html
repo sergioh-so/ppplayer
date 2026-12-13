@@ -36,7 +36,7 @@
     border-bottom: 1px solid rgba(255,255,255,0.12);
   }
   .topbar-dot { width: 6px; height: 6px; background: var(--accent); display: inline-block; margin-right: 8px; }
-  .topbar a { text-decoration: none; opacity: 0.6; }
+  .topbar a { text-decoration: none; opacity: 0.6; white-space: nowrap; }
   .topbar a:hover { opacity: 1; }
 
   /* ── Section shell ─────────────────────────────────────── */
@@ -101,15 +101,23 @@
     border: 1.5px solid currentColor; padding: 2px 8px; opacity: 0.85; letter-spacing: 0.03em;
   }
 
-  /* ── Image placeholder ─────────────────────────────────── */
-  .imgph {
-    border: 1.5px dashed currentColor; opacity: 0.55;
-    padding: 40px 24px; margin-top: 32px; max-width: 640px;
-    font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em;
-    text-transform: uppercase; display: flex; flex-direction: column; gap: 8px;
+  /* ── Index (hero) ──────────────────────────────────────── */
+  .index { list-style: none; display: grid; gap: 0; max-width: 520px; margin-top: 44px; border-top: 1px solid rgba(245,244,241,0.18); }
+  .index a {
+    display: flex; gap: 18px; align-items: baseline; text-decoration: none;
+    padding: 11px 0; border-bottom: 1px solid rgba(245,244,241,0.18);
+    font-size: 14.5px; opacity: 0.8;
   }
-  .imgph .fn { font-weight: 700; opacity: 1; }
-  .imgph .desc { text-transform: none; letter-spacing: 0; font-size: 12.5px; opacity: 0.85; }
+  .index a:hover { opacity: 1; }
+  .index .n { font-family: var(--mono); font-size: 12px; opacity: 0.55; min-width: 22px; }
+
+  /* ── Sub-heading inside a section ──────────────────────── */
+  .sec h3 {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+    opacity: 0.55; margin: 44px 0 18px; font-weight: 600;
+  }
+  .sec code { font-family: var(--mono); font-size: 13px; }
+  .closing .body a { font-weight: 700; }
 
   /* ── Hero ──────────────────────────────────────────────── */
   .hero { padding: 140px 24px 110px; }
@@ -150,7 +158,7 @@
 
 <div class="topbar">
   <span><span class="topbar-dot"></span>PPPLAYER — USER GUIDE</span>
-  <a href="#top">↑ Top</a>
+  <span><a href="/ppplayer/ppplayer.html">Open app →</a> &nbsp;&nbsp; <a href="#top">↑ Index</a></span>
 </div>
 
 <!-- ═══════════════════════════════════════════ HERO ═══════════════════════════════════════════ -->
@@ -159,12 +167,27 @@
     <div class="eyebrow">Guide · v3.0</div>
     <h1>Play<br>everything.<br>From <span>one grid</span>.</h1>
     <p class="sub">PPPlayer is a browser-based step sequencer with a live streaming playlist built in. This guide walks through every part of it — no jargon, just what to click and why.</p>
-    <div class="meta">10 minute read · No install required</div>
+    <div class="meta">12 minute read · No install required · Best in Chrome or Edge</div>
+    <ol class="index">
+      <li><a href="#basics"><span class="n">01</span>The basics</a></li>
+      <li><a href="#playlist"><span class="n">02</span>Playlist zone</a></li>
+      <li><a href="#sequencer"><span class="n">03</span>The sequencer</a></li>
+      <li><a href="#loops"><span class="n">04</span>Independent track loops</a></li>
+      <li><a href="#synths"><span class="n">05</span>MIDI synth tracks: Volca, 0-Coast, Crave</a></li>
+      <li><a href="#keys"><span class="n">06</span>Play notes from your keyboard</a></li>
+      <li><a href="#clatter"><span class="n">07</span>Clatter drums</a></li>
+      <li><a href="#sync"><span class="n">08</span>Syncing external gear</a></li>
+      <li><a href="#transport"><span class="n">09</span>Transport, tempo, click &amp; full screen</a></li>
+      <li><a href="#fx"><span class="n">10</span>Effects</a></li>
+      <li><a href="#scenes"><span class="n">11</span>Scenes &amp; the samples folder</a></li>
+      <li><a href="#tools"><span class="n">12</span>More track tools</a></li>
+      <li><a href="#shortcuts"><span class="n">13</span>Keyboard shortcuts &amp; diagnostics</a></li>
+    </ol>
   </div>
 </section>
 
 <!-- ═══════════════════════════════════════════ 01 OVERVIEW ═══════════════════════════════════════════ -->
-<section class="sec sec-white">
+<section class="sec sec-white" id="basics">
   <div class="wrap">
     <div class="eyebrow">01 — The Basics</div>
     <h2>Two zones, one Play button.</h2>
@@ -172,7 +195,7 @@
     <div class="zones">
       <div class="zone-card">
         <div class="t">Top — Playlist Zone</div>
-        <div class="d">Rows of streaming links (YouTube, Spotify) that play back-to-back or in loops — your backing tracks, ambience, or a whole set queued up in advance.</div>
+        <div class="d">Rows of streaming links (YouTube and Spotify) that play back-to-back or in loops — your backing tracks, ambience, or a whole set queued up in advance.</div>
       </div>
       <div class="zone-card">
         <div class="t">Bottom — Sequence Zone</div>
@@ -180,15 +203,12 @@
       </div>
     </div>
     <p class="note">Press <kbd>Space</kbd> (or the ▶ button) and both zones start together, locked to the same tempo.</p>
-    <div class="imgph">
-      <div class="fn">01-full-app-overview.png</div>
-      <div class="desc">Full browser screenshot of PPPlayer with both zones populated — a few playlist rows queued, a few sequencer tracks with patterns painted in. This is the first image people see, so make it the most "finished-looking" one.</div>
-    </div>
+    <p class="note">The sequencer starts empty: you add every track yourself. Saving and loading scenes and the samples folder work in Chrome and Edge only, and MIDI hardware works best there too.</p>
   </div>
 </section>
 
 <!-- ═══════════════════════════════════════════ 02 PLAYLIST ═══════════════════════════════════════════ -->
-<section class="sec sec-black">
+<section class="sec sec-black" id="playlist">
   <div class="wrap">
     <div class="eyebrow">02 — Playlist Zone</div>
     <h2>Queue up your backing tracks.</h2>
@@ -197,43 +217,37 @@
       <li><b>Add a row</b> with <span class="pill-ref">+ Add row</span> at the top of the zone.</li>
       <li><b>Double-click an empty cell</b> to open the link editor, and paste a YouTube or Spotify URL.</li>
       <li>For YouTube links you can set a <b>Play Region</b> — a start and end time in seconds — so only a clip of the video plays.</li>
-      <li>Choose how the row loops with the <span class="pill-ref">×1</span> / <span class="pill-ref">×N</span> / <span class="pill-ref">∞</span> pills at the top of the zone (play once, repeat a few times, or loop forever).</li>
-      <li>Click <b>M</b> on a row to mute it, or drag its volume bar to set the level.</li>
+      <li>Choose how the session loops with the <span class="pill-ref">×1</span> / <span class="pill-ref">×N</span> / <span class="pill-ref">∞</span> pills at the top of the zone: one pass, four passes, or loop forever. A pass is one run through the step grid, and when the last pass ends the whole session stops, playlist included. It is one setting for every row.</li>
+      <li>Click <b>M</b> on a row to mute it before you press Play — a row that is already playing keeps going. Drag its volume bar to set the level; it controls YouTube clips, and Spotify plays at its own level.</li>
       <li>While a row is playing, <b>▶▶</b> skips straight to its next queued clip.</li>
     </ol>
+    <p class="note">Only YouTube and Spotify links play. YouTube links need the usual form (youtube.com/watch, youtu.be or embed); Shorts, live and playlist links are skipped. Spotify needs open.spotify.com links, not short links. Any other link, SoundCloud and Bandcamp included, is skipped.</p>
     <p class="note">Streams play in the background, separate from PPPlayer's own volume/effects chain — so a paused browser tab or a strict ad-blocker can occasionally interrupt playback. That's the browser, not PPPlayer.</p>
-    <div class="imgph">
-      <div class="fn">02-playlist-link-editor.png</div>
-      <div class="desc">The link-entry overlay open on a cell — URL field, service pill (e.g. "YouTube"), and the Play Region start/end fields visible.</div>
-    </div>
   </div>
 </section>
 
 <!-- ═══════════════════════════════════════════ 03 SEQUENCER ═══════════════════════════════════════════ -->
-<section class="sec sec-white">
+<section class="sec sec-white" id="sequencer">
   <div class="wrap">
     <div class="eyebrow">03 — The Sequencer</div>
     <h2>Build a beat, step by step.</h2>
-    <p class="lead">Each track is a row of steps on a timeline. Click a step to fill it, and it plays every time the loop passes over it.</p>
+    <p class="lead">Each track is a row of steps on a timeline. Double-click a step to fill it (a single click only selects it), and it plays every time the loop passes over it.</p>
     <ol class="steps">
       <li>Add a track with <span class="pill-ref">+ Add track</span> — this creates a track for your own audio.</li>
       <li><b>Double-click a step</b> to open it, then either <b>upload</b> an audio file or <b>record from your microphone</b> right there.</li>
-      <li>Once a step has a sound, single-click any other step in that row to copy it there — or <b>drag</b> a filled step onto an empty one to move it (hold <kbd>Alt</kbd> while dragging to copy instead of move).</li>
+      <li>Click a step to select it — <kbd>Backspace</kbd> clears it. <b>Drag</b> a filled step onto an empty one to move it, or hold <kbd>Alt</kbd> while dragging to copy it instead. Steps move between tracks of the same kind: a sample step to a sample track, a Volca note to a Volca track.</li>
       <li>Use each track's <b>M</b> / <b>S</b> buttons to mute or solo it, and drag its volume bar to set the level.</li>
       <li>Change how many steps are in the grid with the <span class="pill-ref">8 / 16 / 32 / 48</span> pills at the bottom — this is the default length every track follows, unless you give a track its own length (next section).</li>
     </ol>
     <p class="note">Recorded or uploaded audio has its own trim editor — drag the waveform's edge handles to select exactly the part that plays, and hit ▶ Preview before confirming.</p>
-    <div class="imgph">
-      <div class="fn">03-sequencer-pattern.png</div>
-      <div class="desc">The Sequence zone with 3–4 tracks, a drum pattern painted across the steps, showing filled vs. empty cells clearly.</div>
-    </div>
+    <p class="note">The grid holds up to 24 tracks. <span class="pill-ref">− Remove</span> takes away the last track (if that is a Clatter row, the whole Clatter group), and <span class="pill-ref">✕ Clear grid</span> empties every step but keeps the tracks.</p>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 04 LEN / POLYMETER — flagship new feature ═══════════════════════════════════════════ -->
-<section class="sec sec-black">
+<!-- ═══════════════════════════════════════════ 04 LEN / POLYMETER ═══════════════════════════════════════════ -->
+<section class="sec sec-black" id="loops">
   <div class="wrap">
-    <div class="eyebrow">04 — New · Independent Track Loops</div>
+    <div class="eyebrow">04 — Independent Track Loops</div>
     <h2>Give every track its own loop.</h2>
     <p class="lead">Normally every track loops at the same length. Turn that off for any track and it runs its own cycle — drifting in and out of phase with the others for patterns that never quite repeat the same way twice.</p>
     <ol class="steps">
@@ -245,82 +259,145 @@
     </ol>
     <p class="body" style="margin-top:32px;">Steps outside a track's own loop are dimmed but not deleted — so you can pre-place a note there before stretching the loop out to reach it. And you can do all of this <b>while the sequence is playing</b>: the change lands cleanly the next time that track finishes its current loop, with no glitch and no effect on any other track.</p>
     <p class="note">Try giving three tracks lengths like 5, 8, and 11 steps and pressing Play — they'll realign only once in a while, generating a pattern that keeps evolving on its own.</p>
-    <div class="imgph">
-      <div class="fn">04-len-outline-drag.png</div>
-      <div class="desc">Close-up of the grid with the LEN outline visible mid-drag on one track — ideally showing it NOT starting at step 1, and the dimmed cells outside its window on neighboring tracks. This is the headline new feature, so it deserves the best screenshot in the whole guide.</div>
-    </div>
-    <div class="imgph">
-      <div class="fn">05-len-armed-closeup.png</div>
-      <div class="desc">Tight close-up of one track's control panel with LEN armed (highlighted) and its range label (e.g. "3–5") visible next to the ⟲ reset button.</div>
-    </div>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 05 VOLCA/0-COAST ═══════════════════════════════════════════ -->
-<section class="sec sec-white">
+<!-- ═══════════════════════════════════════════ 05 VOLCA / 0-COAST / CRAVE ═══════════════════════════════════════════ -->
+<section class="sec sec-white" id="synths">
   <div class="wrap">
-    <div class="eyebrow">05 — MIDI Hardware Tracks</div>
+    <div class="eyebrow">05 — MIDI Synth Tracks</div>
     <h2>Sequence real synths.</h2>
-    <p class="lead">Add a <span class="pill-ref">+ VOLCA</span> or <span class="pill-ref">+ 0-COAST</span> track to sequence an external synth over MIDI instead of playing audio in the browser. Click the track's name to open its editor.</p>
+    <p class="lead">Add a <span class="pill-ref">+ VOLCA</span>, <span class="pill-ref">+ 0-COAST</span> or <span class="pill-ref">+ CRAVE</span> track to sequence an external synth over MIDI instead of playing audio in the browser. Click the track's name to open its editor.</p>
+    <p class="body"><b>First, turn on MIDI OUT</b> in the FX bar and pick your device (see section 08), or pick one on the track's MIDI tab. Until a device is chosen the track stays silent. New tracks start on MIDI channel 1 (Volca), 2 (0-Coast) and 3 (Crave) — change it on the MIDI tab.</p>
     <div class="feat-grid cols-2">
       <div class="feat">
         <div class="k">Step Rec</div>
-        <div class="v">Click a step, then play a note on the on-screen keyboard to place it. Selection auto-advances to the next step.</div>
+        <div class="v">Click a step, then play a note — on the on-screen piano or your computer keyboard — to place it. Selection auto-advances to the next step.</div>
       </div>
       <div class="feat">
         <div class="k">Live Rec</div>
-        <div class="v">Play along in real time — while the transport runs, every note you play (on-screen or from an external MIDI keyboard) is written into whichever step is currently playing.</div>
+        <div class="v">Play along in real time — while the transport runs, every note you play (on-screen, computer keyboard, or an external MIDI keyboard picked under MIDI IN) is written into whichever step is currently playing.</div>
       </div>
       <div class="feat">
         <div class="k">Punch</div>
-        <div class="v">Click a start step and an end step to limit Live Rec to just that range, so you can overdub one section without touching the rest.</div>
+        <div class="v">Click PUNCH, then click a start step and an end step, to limit Live Rec to just that range, so you can overdub one section without touching the rest. Click PUNCH again to clear it.</div>
       </div>
       <div class="feat">
         <div class="k">Import MIDI</div>
-        <div class="v">The track's MIDI tab can import a standard .mid file directly — notes are snapped to the nearest step automatically.</div>
+        <div class="v">The track's MIDI tab can import a standard .mid file. It replaces the track's whole pattern: each 16th note becomes one step, one note per step, and notes past the loop length are dropped. Undo brings the old pattern back.</div>
       </div>
     </div>
-    <p class="body" style="margin-top:32px;">The <b>SYNTH</b> tab exposes your synth's own parameters as sliders (pitch, filter, envelope, LFO, and more) — moving one sends it live over MIDI. The <b>MIDI</b> tab sets which channel and which output device that specific track uses.</p>
-    <div class="imgph">
-      <div class="fn">06-volca-overlay-sequence.png</div>
-      <div class="desc">The Volca/0-Coast overlay open on its SEQUENCE tab — step grid with a few notes placed, the on-screen keyboard, and the STEP REC / LIVE REC / PUNCH bar visible.</div>
+    <h3>Tabs in the editor</h3>
+    <div class="feat-grid cols-2">
+      <div class="feat">
+        <div class="k">SEQUENCE</div>
+        <div class="v">The steps, the piano and the STEP REC / LIVE REC / PUNCH bar. The editor shows a track's first 16 steps. On Volca and 0-Coast you can also mark single steps for slide or portamento.</div>
+      </div>
+      <div class="feat">
+        <div class="k">SYNTH (Volca, 0-Coast)</div>
+        <div class="v">Your synth's parameters as sliders; moving one sends it live over MIDI. Volca: slide time, expression, gate time, octave, the three VCO pitches, envelope attack and decay, cutoff EG amount, LFO rate and amount. 0-Coast: portamento time, portamento on/off and MIDI clock sync.</div>
+      </div>
+      <div class="feat">
+        <div class="k">CONFIG (Crave)</div>
+        <div class="v">The Crave has no CC-controlled sound parameters, so this tab holds its device settings instead: pitch-bend range, accent threshold, clock and assignable-output mode. PPPlayer sends them to the Crave whenever you press Play and when a scene loads.</div>
+      </div>
+      <div class="feat">
+        <div class="k">MIDI</div>
+        <div class="v">Which channel and which output device this track uses, plus MIDI import.</div>
+      </div>
     </div>
-    <div class="imgph">
-      <div class="fn">07-volca-overlay-synth.png</div>
-      <div class="desc">The same overlay on its SYNTH tab, showing the parameter sliders.</div>
-    </div>
+    <h3>Two tracks, one synth</h3>
+    <p class="body">Add a second track for the same synth and it starts muted, as a variant of the first. Only one variant of a synth plays at a time. Unmute the other one to switch to it — the switch lands at the end of the current loop, not mid-phrase.</p>
+    <p class="note">The Crave's settings travel as SysEx messages, which is why the browser's MIDI permission prompt mentions system exclusive access. If they don't seem to take, the Crave needs firmware with SysEx support — Behringer's free SynthTool app updates it.</p>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 06 SYNCING EXTERNAL GEAR ═══════════════════════════════════════════ -->
-<section class="sec sec-black">
+<!-- ═══════════════════════════════════════════ 06 COMPUTER KEYBOARD ═══════════════════════════════════════════ -->
+<section class="sec sec-black" id="keys">
   <div class="wrap">
-    <div class="eyebrow">06 — Syncing External Gear</div>
+    <div class="eyebrow">06 — Play From Your Keyboard</div>
+    <h2>Your laptop keys are a piano.</h2>
+    <p class="lead">With a Volca, 0-Coast or Crave editor open, the letter keys play notes. The letter appears on each piano key, so you can see where to put your fingers.</p>
+    <div class="feat-grid cols-2">
+      <div class="feat">
+        <div class="k">White keys (US layout)</div>
+        <div class="v"><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>;</kbd> <kbd>'</kbd></div>
+      </div>
+      <div class="feat">
+        <div class="k">Black keys</div>
+        <div class="v"><kbd>W</kbd> <kbd>E</kbd> &nbsp; <kbd>T</kbd> <kbd>Y</kbd> <kbd>U</kbd> &nbsp; <kbd>O</kbd> <kbd>P</kbd></div>
+      </div>
+      <div class="feat">
+        <div class="k">Octave</div>
+        <div class="v">While KEYS: PLAY is on, <kbd>Z</kbd> goes down and <kbd>X</kbd> goes up — the two keys at the left end of the bottom row (<kbd>Y</kbd> and <kbd>X</kbd> on a German keyboard). The buttons <b>− OCT</b> and <b>+ OCT</b> do the same.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Steps</div>
+        <div class="v"><kbd>←</kbd> <kbd>→</kbd> move the selected step. <kbd>Delete</kbd> clears it. <kbd>Space</kbd> still plays and pauses.</div>
+      </div>
+    </div>
+    <p class="body" style="margin-top:32px;">The note keys follow the <b>position</b> on the keyboard, not the letter, so a German QWERTZ keyboard plays the same notes as a US one. The letters printed on the on-screen piano are the ones on <i>your</i> keyboard (in Chrome and Edge); the lists above are for a US layout. Hold a key to hold the note. Notes always release — when you let go, switch window, press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>, or close the editor.</p>
+    <p class="body">What a note does depends on the mode: in <b>STEP REC</b> it is written into the selected step and the selection moves on; in <b>LIVE REC</b> it is recorded into the step that is playing. On the SYNTH, CONFIG and MIDI tabs it just sounds, which is handy for tweaking a sound while you play.</p>
+    <p class="note">Prefer the old way? Click <b>⌨ KEYS: PLAY</b> to switch it to <b>⌨ KEYS: STEPS</b>. Then <kbd>Q</kbd>–<kbd>H</kbd> select steps 1–16 and the letters stop playing notes.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 07 CLATTER ═══════════════════════════════════════════ -->
+<section class="sec sec-white" id="clatter">
+  <div class="wrap">
+    <div class="eyebrow">07 — Clatter Drums</div>
+    <h2>A drum kit that can write itself.</h2>
+    <p class="lead"><span class="pill-ref">+ CLATTER</span> adds a group of seven drum rows — KICK, SNARE, CL HAT, OP HAT, LO TOM, HI TOM and CYMBAL — played by a drum synthesiser built into the page. No samples to load and no hardware needed.</p>
+    <ol class="steps">
+      <li>Click <b>+ CLATTER</b> in the Sequence zone. The group needs seven free track slots, and a scene holds one group.</li>
+      <li><b>Click a step</b> on any row to place a hit, and click it again to remove it.</li>
+      <li>Click the <b>CLATTER</b> title, or a row's editor button, to open the sound editor.</li>
+      <li>In the editor press <b>▶ PLAY</b> so you hear every change in context, then let it generate.</li>
+    </ol>
+    <h3>On the grid</h3>
+    <div class="feat-grid cols-2">
+      <div class="feat"><div class="k">The group</div><div class="v">Collapse it out of the way, mute or solo the whole group, or delete all seven rows at once.</div></div>
+      <div class="feat"><div class="k">Each row</div><div class="v">Its own level (it scales every hit's velocity), step rate, and ⎘ to copy its pattern to another Clatter row. Right-click a hit to cycle how hard it plays.</div></div>
+    </div>
+    <h3>In the sound editor</h3>
+    <div class="feat-grid cols-2">
+      <div class="feat"><div class="k">Style</div><div class="v">The kind of beat to write: Machine, Electro, Breaks, Jungle, Halftime, Broken, Garage, Industrial, Glitch, Polymeter or Dub.</div></div>
+      <div class="feat"><div class="k">Character &amp; Wildness</div><div class="v"><b>Character</b> pulls the sounds toward a flavour (machine, electro, acoustic, industrial, glitch, dub — or whatever the style suggests). <b>Wildness</b> decides how far a sound may stray from its drum.</div></div>
+      <div class="feat"><div class="k">Generate</div><div class="v"><b>Generate Kit</b> makes new sounds for the six voices (the two hats share one). <b>Generate Pattern</b> writes a new beat. <b>Density, Complexity, Variation, Accent</b> and <b>Fills</b> steer the beat.</div></div>
+      <div class="feat"><div class="k">Mutate</div><div class="v">A gentler change: <b>Mutate Kit</b> and <b>Mutate Pattern</b> nudge what is there, by the amount you set. <b>Reset Kit</b> returns every unlocked voice to the engine's starting sound.</div></div>
+      <div class="feat"><div class="k">One voice</div><div class="v">Pick a row to work on a single voice: <b>Mutate Voice</b>, <b>Generate</b> a pattern for that row only, <b>Clear</b> it, or switch <b>Basic</b> to <b>Advanced</b> for the full set of sliders.</div></div>
+      <div class="feat"><div class="k">Locks</div><div class="v"><b>Lock Sound</b> protects a voice's sound (on a hat, both hats), <b>Lock Pattern</b> protects a row's hits. Generate and Mutate skip anything locked — keep the kick, rewrite the rest.</div></div>
+    </div>
+    <p class="body" style="margin-top:32px;">Every <b>Generate</b> result has a <b>seed</b>. The same seed with the same style and settings gives the same kit and pattern, so type a seed in before you generate to bring a result back. A typed seed is used once, then the field shows the new result's seed. <b>Mutate</b> always picks a fresh random one.</p>
+    <p class="note">Drum engine: the sound engine of the Erica Synths LXR-02, via the open-source CLATTER project (GPL-3.0). It is a modified version — not an Erica Synths product and not endorsed by them.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════ 08 SYNCING EXTERNAL GEAR ═══════════════════════════════════════════ -->
+<section class="sec sec-black" id="sync">
+  <div class="wrap">
+    <div class="eyebrow">08 — Syncing External Gear</div>
     <h2>Lock your hardware to PPPlayer's tempo.</h2>
     <p class="lead">PPPlayer can send MIDI clock to keep outboard gear in time, or follow an external clock instead.</p>
     <ol class="steps">
       <li>Plug in your MIDI interface or synth before opening PPPlayer, so your browser can see it.</li>
-      <li>Turn on <b>MIDI OUT</b> in the header — the first time, your browser will ask permission to access MIDI devices.</li>
+      <li>Turn on <b>MIDI OUT</b> in the FX bar — the first time, your browser will ask permission to access MIDI devices.</li>
       <li>Pick your device from the <b>MIDI OUT</b> dropdown. PPPlayer now sends clock (and Start/Stop) to it automatically whenever you press Play.</li>
-      <li>Want PPPlayer to follow your hardware's tempo instead? Pick a device under <b>MIDI IN</b> and turn on <b>EXT SYNC</b> — the small dot beside it lights up whenever clock pulses are coming in.</li>
+      <li>Want PPPlayer to follow your hardware's tempo instead? Pick a device under <b>MIDI IN</b> and turn on <b>EXT SYNC</b> — the small dot beside it lights up whenever clock pulses are coming in. PPPlayer follows the tempo only: you still press Play and Stop in PPPlayer.</li>
     </ol>
-    <p class="note">Each VOLCA/0-COAST track can also be pointed at its own MIDI output on its MIDI tab, if you're running more than one piece of hardware.</p>
-    <div class="imgph">
-      <div class="fn">08-midi-header-controls.png</div>
-      <div class="desc">Close-up of the header's MIDI OUT / MIDI IN / EXT SYNC controls, ideally with a device actually selected.</div>
-    </div>
+    <p class="note">Each VOLCA, 0-COAST and CRAVE track can also be pointed at its own MIDI output on its MIDI tab, if you're running more than one piece of hardware.</p>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 07 TRANSPORT/TEMPO/CLICK ═══════════════════════════════════════════ -->
-<section class="sec sec-white">
+<!-- ═══════════════════════════════════════════ 09 TRANSPORT/TEMPO/CLICK/FULLSCREEN ═══════════════════════════════════════════ -->
+<section class="sec sec-white" id="transport">
   <div class="wrap">
-    <div class="eyebrow">07 — Transport, Tempo &amp; Click</div>
+    <div class="eyebrow">09 — Transport, Tempo, Click &amp; Full Screen</div>
     <h2>Playback controls.</h2>
     <div class="feat-grid cols-2">
       <div class="feat">
         <div class="k">Play / Pause / Stop</div>
-        <div class="v">The transport buttons in the header, or just press <kbd>Space</kbd> to play/pause.</div>
+        <div class="v">The transport buttons in the header, or just press <kbd>Space</kbd> to play/pause. Space works inside the Volca, 0-Coast and Crave editors too.</div>
       </div>
       <div class="feat">
         <div class="k">BPM</div>
@@ -328,80 +405,98 @@
       </div>
       <div class="feat">
         <div class="k">Loop</div>
-        <div class="v"><span class="pill-ref">×1</span> plays once, <span class="pill-ref">×N</span> repeats a few times, <span class="pill-ref">∞</span> loops forever. Applies to the whole session, playlist and sequencer together.</div>
+        <div class="v"><span class="pill-ref">×1</span> plays one pass, <span class="pill-ref">×N</span> plays four, <span class="pill-ref">∞</span> loops forever. A pass is one run through the step grid, so a short grid on ×1 ends quickly. It applies to the whole session, playlist and sequencer together.</div>
       </div>
       <div class="feat">
         <div class="k">Click</div>
         <div class="v">A metronome click, with its own on/off switch and volume slider, right next to the BPM display.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Full screen</div>
+        <div class="v">The corner-arrows button next to Undo and Redo fills the whole screen with PPPlayer — good for a stage or a projector. Press <kbd>Esc</kbd> to leave.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Undo / Redo</div>
+        <div class="v">The header's ↺ ↻ icons step backward and forward through your recent changes.</div>
       </div>
     </div>
     <p class="note">Changing the step count while playing doesn't cut in immediately — it waits for the current loop to finish, so it never glitches mid-phrase.</p>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 08 FX ═══════════════════════════════════════════ -->
-<section class="sec sec-black">
+<!-- ═══════════════════════════════════════════ 10 FX ═══════════════════════════════════════════ -->
+<section class="sec sec-black" id="fx">
   <div class="wrap">
-    <div class="eyebrow">08 — Effects</div>
+    <div class="eyebrow">10 — Effects</div>
     <h2>Reverb &amp; delay, for the whole mix.</h2>
     <p class="lead">Two global effects sit in the FX bar at the bottom — flip each on, then drag its knobs vertically to shape it.</p>
     <div class="feat-grid cols-2">
       <div class="feat"><div class="k">Reverb</div><div class="v"><b>Room</b> — the size of the space. <b>Wet</b> — how much reverb is mixed in.</div></div>
       <div class="feat"><div class="k">Delay</div><div class="v"><b>Time</b> — the gap between echoes. <b>Fdbk</b> — how many repeats. <b>Wet</b> — how much delay is mixed in.</div></div>
     </div>
-    <div class="imgph">
-      <div class="fn">09-fx-panel.png</div>
-      <div class="desc">The FX bar with reverb and delay both switched on, knobs at interesting positions.</div>
-    </div>
+    <p class="note">The effects shape the audio PPPlayer makes itself: your sample tracks and Clatter. Streaming links and external synths play outside this chain, so they keep their own sound.</p>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 09 SCENES ═══════════════════════════════════════════ -->
-<section class="sec sec-white">
+<!-- ═══════════════════════════════════════════ 11 SCENES + SAMPLES ═══════════════════════════════════════════ -->
+<section class="sec sec-white" id="scenes">
   <div class="wrap">
-    <div class="eyebrow">09 — Scenes</div>
+    <div class="eyebrow">11 — Scenes &amp; the Samples Folder</div>
     <h2>Save your set, come back to it later.</h2>
-    <p class="lead">A scene is everything about your current session, saved as a single file on your computer.</p>
+    <p class="lead">A scene is everything about your current session, saved as a single file on your computer. The audio you recorded or uploaded is kept next to it, in a folder you choose once.</p>
     <ol class="steps">
+      <li>Click <b>SAMPLES</b> and choose a folder for your samples. You only do this once — PPPlayer remembers it.</li>
       <li>Click <b>SAVE</b> to write a <code>.ppscene</code> file. Right-click SAVE to save a new copy instead of overwriting.</li>
       <li>Press <kbd>Cmd/Ctrl</kbd> + <kbd>S</kbd> any time for a quick save back to the same file.</li>
-      <li>Click <b>LOAD</b> to open a saved scene and pick up exactly where you left off — tracks, patterns, tempo, effects, and MIDI settings all come back.</li>
+      <li>Click <b>LOAD</b> to open a saved scene and pick up exactly where you left off — tracks, patterns, tempo, effects, MIDI settings and audio all come back.</li>
     </ol>
-    <p class="note">Uploaded or recorded audio isn't stored inside the scene file (to keep it small) — those steps will come back empty and need re-uploading. Reference photos and MIDI note patterns, on the other hand, are saved in full.</p>
+    <h3>How the samples folder works</h3>
+    <div class="feat-grid cols-2">
+      <div class="feat"><div class="k">Where audio goes</div><div class="v">Each scene gets its own folder inside yours, named after the scene file (the name beside SCENE): <code>your-folder/scene-name/</code>. Sounds are saved there as WAV files, and the scene file only remembers their names. The same sound is never written twice.</div></div>
+      <div class="feat"><div class="k">The dot on SAMPLES</div><div class="v">Green means the folder is ready. If it is not green — for instance after restarting the browser — click SAMPLES once to reconnect it. Right-click SAMPLES to choose a different folder.</div></div>
+      <div class="feat"><div class="k">No folder yet?</div><div class="v">The scene still saves, but its audio does not, and PPPlayer tells you so with a button to choose the folder. Reference photos and MIDI note patterns are always saved in full.</div></div>
+      <div class="feat"><div class="k">Where it works</div><div class="v">Saving, loading and choosing a folder all need Chrome or Edge. The browser remembers the folder per web address, so if you open PPPlayer from a different address, choose the folder again.</div></div>
+    </div>
+    <p class="note">Moving a scene to another computer? Copy the <code>.ppscene</code> file and its folder together, and put the folder inside the samples folder you choose there. The folder must keep the scene file's name — rename one and the audio is not found.</p>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 10 MORE TRACK TOOLS ═══════════════════════════════════════════ -->
-<section class="sec sec-black">
+<!-- ═══════════════════════════════════════════ 12 MORE TRACK TOOLS ═══════════════════════════════════════════ -->
+<section class="sec sec-black" id="tools">
   <div class="wrap">
-    <div class="eyebrow">10 — More Track Tools</div>
+    <div class="eyebrow">12 — More Track Tools</div>
     <h2>Small details that add up.</h2>
     <div class="feat-grid cols-2">
-      <div class="feat"><div class="k">Rename</div><div class="v">Click a track's name to rename it (sample tracks only).</div></div>
-      <div class="feat"><div class="k">Delete</div><div class="v">The <b>✕</b> on a track removes it for good.</div></div>
+      <div class="feat"><div class="k">Rename</div><div class="v">Click a track's name to rename it (sample tracks and playlist rows).</div></div>
+      <div class="feat"><div class="k">Delete</div><div class="v">The <b>✕</b> on a track removes it, and Undo brings it back. Clatter rows have none: the ✕ on the Clatter group header removes all seven rows.</div></div>
       <div class="feat"><div class="k">Copy a pattern</div><div class="v">Click <b>⎘</b> on the track you want to copy from, then click <b>⎘</b> on the track to paste into — this replaces that track's whole pattern.</div></div>
       <div class="feat"><div class="k">Reference photo</div><div class="v">Click <b>📷</b> to attach a photo to a track — handy for remembering a hardware synth's knob positions for that pattern.</div></div>
-      <div class="feat"><div class="k">Step rate</div><div class="v">On VOLCA/0-COAST tracks, the <span class="pill-ref">÷4 ÷2 ×1 ×2 ×4</span> pills make that track's steps play slower or faster than everyone else's.</div></div>
-      <div class="feat"><div class="k">Undo / Redo</div><div class="v">The header's ↺ ↻ icons step backward and forward through your recent changes.</div></div>
+      <div class="feat"><div class="k">Step rate</div><div class="v">On VOLCA, 0-COAST, CRAVE and Clatter rows, the <span class="pill-ref">÷4 ÷2 ×1 ×2 ×4</span> pills make that track's steps play slower or faster than everyone else's.</div></div>
+      <div class="feat"><div class="k">Clear grid</div><div class="v"><b>✕ Clear grid</b> in the Sequence header empties every step in every track, and keeps the tracks. Undo brings it back.</div></div>
     </div>
   </div>
 </section>
 
-<!-- ═══════════════════════════════════════════ 11 SHORTCUTS ═══════════════════════════════════════════ -->
-<section class="sec sec-white">
+<!-- ═══════════════════════════════════════════ 13 SHORTCUTS ═══════════════════════════════════════════ -->
+<section class="sec sec-white" id="shortcuts">
   <div class="wrap">
-    <div class="eyebrow">11 — Keyboard Shortcuts</div>
+    <div class="eyebrow">13 — Keyboard Shortcuts &amp; Diagnostics</div>
     <h2>For when the mouse is too slow.</h2>
     <div class="kbtable">
-      <div class="kbrow"><div class="keys"><kbd>Space</kbd></div><div class="what">Play / Pause</div></div>
-      <div class="kbrow"><div class="keys"><kbd>Backspace</kbd></div><div class="what">Clear the currently selected step</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Space</kbd></div><div class="what">Play / Pause — on the grid and inside the VOLCA / 0-COAST / CRAVE editors</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Backspace</kbd> / <kbd>Delete</kbd></div><div class="what">Clear the currently selected step</div></div>
       <div class="kbrow"><div class="keys"><kbd>Alt</kbd> + drag</div><div class="what">Copy a step instead of moving it</div></div>
       <div class="kbrow"><div class="keys"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>S</kbd></div><div class="what">Quick-save the current scene</div></div>
       <div class="kbrow"><div class="keys"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Z</kbd></div><div class="what">Undo</div></div>
       <div class="kbrow"><div class="keys"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></div><div class="what">Redo</div></div>
-      <div class="kbrow"><div class="keys"><kbd>Q</kbd>–<kbd>H</kbd></div><div class="what">Select steps 1–16 (while a VOLCA/0-COAST editor is open)</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Esc</kbd></div><div class="what">Leave full screen, or close the Clatter editor</div></div>
+      <div class="kbrow"><div class="keys"><kbd>A</kbd> … <kbd>'</kbd></div><div class="what">Play notes (while a VOLCA / 0-COAST / CRAVE editor is open)</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Z</kbd> / <kbd>X</kbd></div><div class="what">Octave down / up (same editors, while ⌨ KEYS: PLAY is on)</div></div>
+      <div class="kbrow"><div class="keys"><kbd>←</kbd> / <kbd>→</kbd></div><div class="what">Move the selected step (same editors)</div></div>
+      <div class="kbrow"><div class="keys"><kbd>Q</kbd>–<kbd>H</kbd></div><div class="what">Select steps 1–16, once the editor is set to ⌨ KEYS: STEPS</div></div>
     </div>
-    <p class="note">Stuck on a sync issue? <kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> opens a live diagnostics view you can screenshot when asking for help.</p>
+    <h3>Stuck on a sync issue?</h3>
+    <p class="body"><kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> — or the <b>DEBUG</b> switch in the FX bar — opens a small live monitor of MIDI timing and what PPPlayer is sending. <b>Clear</b> empties its log right before you repeat the problem. <b>⧉ Copy log</b> copies the whole log in one click, ready to paste into a message. <b>✕</b> closes it.</p>
   </div>
 </section>
 
@@ -411,6 +506,7 @@
     <div class="eyebrow">That's everything</div>
     <h2>Now go build something that shouldn't loop the same way twice.</h2>
     <p class="lead">Layer a few tracks, give a couple of them their own loop length, queue up a backing track, and press Play.</p>
+    <p class="body"><a href="/ppplayer/ppplayer.html">Open PPPlayer →</a></p>
   </div>
 </section>
 
