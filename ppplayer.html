@@ -179,6 +179,9 @@
     }
     .scene-btn:hover { border-color: var(--border-3); color: var(--text); }
     .scene-btn.scene-btn-icon { display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; color: var(--text); }
+    #btn-fullscreen .fs-out { display: none; }
+    #btn-fullscreen.is-fs .fs-in { display: none; }
+    #btn-fullscreen.is-fs .fs-out { display: block; }
     .scene-btn.scene-save { border-color: rgba(91,91,214,0.4); color: var(--accent); }
     .scene-btn.scene-save:hover { background: rgba(91,91,214,0.12); border-color: var(--accent); }
     @keyframes sceneFlash { 0%,100%{opacity:1;} 40%{opacity:0.3;} }
@@ -468,6 +471,8 @@
       font-size: 12px; line-height: 1.5; padding: 12px 14px;
     }
     .debug-hud-row .val.bad  { color: #ef4444; }
+    .debug-hud-title-r { display: flex; align-items: center; gap: 8px; }
+    .debug-hud-close { padding: 2px 7px; line-height: 1.2; font-size: 12px; }
     .debug-hud-log {
       margin-top: 8px; max-height: 110px; overflow-y: auto;
       font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums;
@@ -842,6 +847,15 @@
     }
     .voc-kb-btn:hover { color: var(--text); border-color: var(--border-3); }
     .voc-oct-lbl { font-size: 11px; color: var(--text-dim); min-width: 56px; text-align: center; }
+    /* Computer-keyboard playing: the key letter is printed on each piano key while KEYS: PLAY is on */
+    .voc-kcap { display: none; position: absolute; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 700; pointer-events: none; }
+    .voc-kb.keys-play .voc-kcap { display: block; }
+    .voc-wkey .voc-kcap { bottom: 17px; color: #555; }
+    .voc-bkey .voc-kcap { bottom: 4px; color: #8a8a8a; }
+    .voc-kb-btn.keys-toggle { margin-left: 14px; letter-spacing: 0.04em; }
+    .voc-kb-btn.keys-toggle.on { color: var(--text); }
+    .voc-kb-hint { font-size: 10px; color: var(--text-dim); }
+    .voc-step-key.off { visibility: hidden; }
     /* Synth params */
     .voc-synth-section { padding: 14px 18px; }
     .voc-param-group { margin-bottom: 14px; }
@@ -943,6 +957,10 @@
     </button>
     <button class="scene-btn scene-btn-icon" id="btn-redo" title="Redo (Cmd+Shift+Z)">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+    <button class="scene-btn scene-btn-icon" id="btn-fullscreen" style="margin-left:10px" title="Full screen (Esc to exit)" aria-label="Full screen">
+      <svg class="fs-in" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      <svg class="fs-out" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
     </button>
   </div>
 
@@ -1219,6 +1237,8 @@
             <button class="voc-kb-btn" id="voc-oct-dn">− OCT</button>
             <span class="voc-oct-lbl" id="voc-oct-lbl">C2–C4</span>
             <button class="voc-kb-btn" id="voc-oct-up">+ OCT</button>
+            <button class="voc-kb-btn keys-toggle on" id="voc-keys-toggle" title="Computer keyboard plays notes (the letters printed on the piano). Click to use the letter keys Q–H to select steps instead.">⌨ KEYS: PLAY</button>
+            <span class="voc-kb-hint" id="voc-keys-hint"></span>
           </div>
         </div>
       </div>
@@ -1557,6 +1577,7 @@ function applyHistorySnapshot(snap) {
   clatterSyncKit();
   if (clatterOvTi !== null) renderClatterOverlay();
   reattachSampleBuffers();     // a snapshot taken before a scene's samples finished loading has no audio yet
+  if (volcaOpenTi !== null && !state.seqTracks[volcaOpenTi]) closeVolcaOverlay();   // undo took the open track away
   render();
   if (volcaOpenTi !== null) { renderVolcaStepGrid(); renderVolcaSynth(); renderVolcaMidi(); }
   updateUndoRedoButtons();
@@ -2125,6 +2146,7 @@ function debugRecord(bucket, ms) {
   s.avg = s.avg + (ms - s.avg) / s.count;
   if (debugMonitorOn) renderDebugHUD();
 }
+let debugLogSeq = 0;   // bumps on every change to the log, so the panel repaints the list only when it changed
 function debugLogEvent(label, ms) {
   debugLogLine(`${label}: ${ms.toFixed(1)}ms`);
 }
@@ -2134,6 +2156,7 @@ function debugLogEvent(label, ms) {
 function debugLogLine(text) {
   debugLog.push({ t: performance.now(), text });
   if (debugLog.length > DEBUG_LOG_LIMIT) debugLog.shift();
+  debugLogSeq++;
   if (debugMonitorOn) renderDebugHUD();
 }
 function debugLogMidi(tag, { note, ch, out, cc, val } = {}) {
@@ -2149,20 +2172,48 @@ function debugFmt(s, warnMs, badMs) {
   const cls = s.last >= badMs ? 'val bad' : s.last >= warnMs ? 'val warn' : 'val';
   return `<span class="${cls}">${s.last.toFixed(1)}ms</span> <span style="color:var(--text-dim)">max ${s.max.toFixed(1)} · avg ${s.avg.toFixed(1)}</span>`;
 }
-function renderDebugHUD() {
+// The panel is built ONCE and only its numbers and log list are repainted. Rebuilding the whole panel
+// (as before) replaced the buttons every 300 ms, so a click that straddled a rebuild was lost.
+let debugRenderQueued = false, debugLogPainted = -1;
+function renderDebugHUD() {                       // cheap to call often: one repaint per frame
+  if (!debugMonitorOn || debugRenderQueued) return;
+  debugRenderQueued = true;
+  requestAnimationFrame(() => { debugRenderQueued = false; paintDebugHUD(); });
+}
+function buildDebugHUD(el) {
+  el.innerHTML = `
+    <div class="debug-hud-title"><span>LATENCY MONITOR</span><span class="debug-hud-title-r"><span id="debug-hud-state"></span><button class="debug-hud-copy-btn debug-hud-close" id="debug-close-btn" title="Close the monitor (Cmd+Shift+D)" aria-label="Close">✕</button></span></div>
+    <div class="debug-hud-row"><span>MIDI IN → echo OUT</span><span id="debug-hud-echo" style="display:contents"></span></div>
+    <div class="debug-hud-row"><span>Grid render</span><span id="debug-hud-render" style="display:contents"></span></div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin:6px 0 2px;">
+      <span id="debug-hud-count" style="color:var(--text-dim);font-size:8px;align-self:center;margin-right:auto;"></span>
+      <button class="debug-hud-copy-btn" id="debug-clear-btn" title="Clear the log — do this right before reproducing a specific issue so the copy stays focused">Clear</button>
+      <button class="debug-hud-copy-btn" id="debug-copy-btn" title="Copy the whole log to the clipboard">⧉ Copy log</button>
+    </div>
+    <div class="debug-hud-log" id="debug-hud-log"></div>
+  `;
+  debugLogPainted = -1;
+}
+function paintDebugHUD() {
   const el = document.getElementById('debug-hud');
   if (!el || !debugMonitorOn) return;
-  el.innerHTML = `
-    <div class="debug-hud-title"><span>LATENCY MONITOR</span><span>${state.playing ? '● live' : 'stopped'}</span></div>
-    <div class="debug-hud-row"><span>MIDI IN → echo OUT</span>${debugFmt(debugStats.echoLatency, 8, 20)}</div>
-    <div class="debug-hud-row"><span>Grid render</span>${debugFmt(debugStats.renderTime, 8, 20)}</div>
-    <div style="display:flex;justify-content:flex-end;gap:6px;margin:6px 0 2px;">
-      <span style="color:var(--text-dim);font-size:8px;align-self:center;margin-right:auto;">${debugLog.length} event${debugLog.length===1?'':'s'}</span>
-      <button class="debug-hud-copy-btn" id="debug-clear-btn" title="Clear the log — do this right before reproducing a specific issue so the export stays focused">Clear</button>
-      <button class="debug-hud-copy-btn" id="debug-copy-btn">⧉ Copy log</button>
-    </div>
-    <div class="debug-hud-log">${debugLog.slice().reverse().map(e => `<div>${e.text}</div>`).join('') || '<div>no events yet — play a note</div>'}</div>
-  `;
+  if (!el.querySelector('#debug-hud-log')) buildDebugHUD(el);
+  const $ = id => document.getElementById(id);
+  $('debug-hud-state').textContent = state.playing ? '● live' : 'stopped';
+  $('debug-hud-echo').innerHTML   = debugFmt(debugStats.echoLatency, 8, 20);
+  $('debug-hud-render').innerHTML = debugFmt(debugStats.renderTime, 8, 20);
+  $('debug-hud-count').textContent = `${debugLog.length} event${debugLog.length === 1 ? '' : 's'}`;
+  if (debugLogPainted !== debugLogSeq) {          // the list is only rewritten when it actually changed
+    debugLogPainted = debugLogSeq;
+    const frag = document.createDocumentFragment();
+    for (let i = debugLog.length - 1; i >= 0; i--) {   // newest first; textContent, so device names can't inject markup
+      const d = document.createElement('div');
+      d.textContent = debugLog[i].text;
+      frag.appendChild(d);
+    }
+    if (!debugLog.length) { const d = document.createElement('div'); d.textContent = 'no events yet — play a note'; frag.appendChild(d); }
+    $('debug-hud-log').replaceChildren(frag);
+  }
 }
 function buildDebugReportText() {
   const fmtNum = v => v === null ? '—' : v.toFixed(1);
@@ -2183,11 +2234,9 @@ function buildDebugReportText() {
   }
   return lines.join('\n');
 }
-// Opens a modal with the full report in a selected, readonly textarea. This
-// is the reliable path — navigator.clipboard.writeText() silently fails in
-// some browser/permission configurations, and a manual select-all against the
-// HUD grabs surrounding UI chrome along with the log. Cmd/Ctrl+C against a
-// pre-selected textarea always works.
+// Opens a modal with the full report in a selected, readonly textarea. This is
+// the LAST RESORT for "Copy log", used only when the browser refuses both clipboard
+// routes (see copyDebugReport). Cmd/Ctrl+C against a pre-selected textarea always works.
 function openDebugExport() {
   const text = buildDebugReportText();
   const ta = document.getElementById('debug-export-text');
@@ -2202,13 +2251,43 @@ function openDebugExport() {
 function closeDebugExport() {
   document.getElementById('debug-export-bg').classList.remove('open');
 }
+// Copy goes straight to the clipboard (no pop-up). Two ways are tried: the modern clipboard API, then the
+// older execCommand copy (some embedded browsers refuse the first and allow the second). The pre-selected
+// text box above is only the last resort, when both are refused.
+let debugCopyTimer = null;
+function copyTextLegacy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (err) { /* refused */ }
+  ta.remove();
+  return ok;
+}
+async function copyDebugReport(btn) {
+  const text = buildDebugReportText();
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (err) { ok = copyTextLegacy(text); }
+  if (!ok) { openDebugExport(); return; }
+  btn.textContent = '✓ Copied';
+  clearTimeout(debugCopyTimer);
+  debugCopyTimer = setTimeout(() => { btn.textContent = '⧉ Copy log'; }, 1500);
+}
 document.getElementById('debug-hud').addEventListener('click', e => {
-  if (e.target.closest('#debug-copy-btn')) openDebugExport();
-  if (e.target.closest('#debug-clear-btn')) {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  btn.blur();                                     // a focused button would catch the next Space press
+  if (btn.id === 'debug-copy-btn') copyDebugReport(btn);
+  if (btn.id === 'debug-close-btn') toggleDebugMonitor();
+  if (btn.id === 'debug-clear-btn') {
     debugLog.length = 0;
+    debugLogSeq++;
     debugStats.echoLatency = { last: null, max: 0, avg: 0, count: 0 };
     debugStats.renderTime  = { last: null, max: 0, avg: 0, count: 0 };
-    renderDebugHUD();
+    paintDebugHUD();
   }
 });
 document.getElementById('debug-export-close').addEventListener('click', closeDebugExport);
@@ -2427,7 +2506,7 @@ function toggleDebugMonitor() {
   debugMonitorOn = !debugMonitorOn;
   document.getElementById('debug-toggle').classList.toggle('on', debugMonitorOn);
   document.getElementById('debug-hud').classList.toggle('open', debugMonitorOn);
-  if (debugMonitorOn) renderDebugHUD();
+  if (debugMonitorOn) paintDebugHUD();
 }
 document.getElementById('debug-toggle').addEventListener('click', toggleDebugMonitor);
 document.addEventListener('keydown', e => {
@@ -3999,6 +4078,7 @@ function openVolcaOverlay(ti) {
 }
 
 function closeVolcaOverlay() {
+  try { vocReleaseAll(); } catch (err) { /* held notes carry their own output, nothing else is needed */ }
   document.getElementById('volca-ov-bg').classList.remove('open');
   volcaOpenTi = null;
 }
@@ -4065,7 +4145,7 @@ function renderVolcaStepGrid() {
           title="${hasToggle?slideTitleOn:slideTitleOff}">
           ${hasToggle ? slideOnChar : slideOffChar}
         </div>` : ''}
-        <div class="voc-step-key">${VOC_STEP_KEYS[s] ? VOC_STEP_KEYS[s].toUpperCase() : ''}</div>
+        <div class="voc-step-key${volcaKeysMode === 'steps' ? '' : ' off'}">${VOC_STEP_KEYS[s] ? VOC_STEP_KEYS[s].toUpperCase() : ''}</div>
       `;
 
       unit.addEventListener('click', e => {
@@ -4122,6 +4202,27 @@ function renderVolcaKeyboard() {
   const base    = (volcaKbOctave + 1) * 12;
   const wkSemi  = [0,2,4,5,7,9,11];
   const WK_COUNT = 15;
+  // the computer key that plays a given key of this piano (letter printed on the key while KEYS: PLAY is on)
+  const semiToCode = {};
+  Object.entries(VOC_KEY_SEMI).forEach(([code, semi]) => { semiToCode[semi] = code; });
+  const addKcap = (keyEl, semi) => {
+    if (semiToCode[semi] === undefined) return;
+    const cap = document.createElement('span');
+    cap.className = 'voc-kcap';
+    cap.textContent = vocKeyLabel(semiToCode[semi]);
+    keyEl.appendChild(cap);
+  };
+  const kbEl = document.getElementById('voc-kb');
+  if (kbEl) kbEl.classList.toggle('keys-play', volcaKeysMode === 'play');
+  const keysBtn = document.getElementById('voc-keys-toggle');
+  if (keysBtn) {
+    keysBtn.textContent = volcaKeysMode === 'play' ? '⌨ KEYS: PLAY' : '⌨ KEYS: STEPS';
+    keysBtn.classList.toggle('on', volcaKeysMode === 'play');
+  }
+  const keysHint = document.getElementById('voc-keys-hint');
+  if (keysHint) keysHint.textContent = volcaKeysMode === 'play'
+    ? `${vocKeyLabel('KeyZ')} / ${vocKeyLabel('KeyX')} octave · Space play · ← → step`
+    : 'Q–H select a step · ← → step';
 
   // White keys: 2 full octaves + top C
   [0, 1].forEach(oct => {
@@ -4130,6 +4231,7 @@ function renderVolcaKeyboard() {
       const key  = document.createElement('div');
       key.className = 'voc-wkey';
       key.dataset.note = note;
+      addKcap(key, oct * 12 + s);
       if (s === 0) {
         const lbl = document.createElement('span');
         lbl.className = 'voc-wkey-lbl';
@@ -4162,6 +4264,7 @@ function renderVolcaKeyboard() {
       const key  = document.createElement('div');
       key.className = 'voc-bkey';
       key.dataset.note = note;
+      addKcap(key, oct * 12 + parseInt(sStr));
       const leftPct   = ((oct * 7 + offset) / WK_COUNT) * 100;
       const halfBkPct = (100 / WK_COUNT * 0.6 / 2);
       key.style.left  = `calc(${leftPct.toFixed(2)}% - ${halfBkPct.toFixed(2)}%)`;
@@ -4186,6 +4289,9 @@ function vocKeyOn(note) {
   if (out) out.send([0x90 | ch, note, 100]);
   if (debugMonitorOn) debugLogMidi('PREVIEW', { note, ch, out });
   flashActivity(volcaOpenTi);
+  // The piano is an instrument on the SEQUENCE tab. On SYNTH / MIDI the computer keys only sound the note,
+  // so a note played while tweaking a slider never lands in a step the user cannot see.
+  if (!document.getElementById('vpanel-vseq').classList.contains('active')) return;
 
   if (volcaRecMode === 'step') {
     const si = volcaStepSel;
@@ -4205,6 +4311,8 @@ function vocKeyOn(note) {
 
 function vocKeyOff(note) {
   if (volcaOpenTi === null) return;
+  // the mouse sweeping over a key that a computer key is holding must not cut that note
+  for (const h of vocHeldKeys.values()) if (h.note === note) return;
   const tr  = state.seqTracks[volcaOpenTi];
   const out = getVolcaOutput(tr.midiOutputId);
   const ch  = (tr.midiChannel - 1) & 0xF;
@@ -4417,6 +4525,7 @@ function renderVolcaMidi() {
   if (outSel) outSel.addEventListener('change', e => {
     tr.midiOutputId = e.target.value || null;
     flushTrackHardwareConfig(volcaOpenTi);
+    e.target.blur();   // a focused list would let the typed letters of a played note change the MIDI output
   });
   const importBtn = document.getElementById('voc-btn-import-midi');
   if (importBtn) importBtn.addEventListener('click', () => {
@@ -4571,16 +4680,109 @@ function flushAllHardwareConfig() {
   state.seqTracks.forEach((_, ti) => flushTrackHardwareConfig(ti));
 }
 
-// Keyboard shortcut: q-h selects steps, Del/Backspace clears
+// ── Computer keyboard in the instrument overlay ─────────────────────────
+// KEYS: PLAY (default): the computer keyboard is a piano, DAW layout, by physical key position (e.code), so it
+//   is the same on QWERTY and QWERTZ. The letters are printed on the on-screen piano.
+//     white keys  A S D F G H J K L ; '        black keys  W E   T Y U   O P
+//     Z / X = octave down / up · Space = start / pause the transport · ← → = select the step
+// KEYS: STEPS: the old behaviour: Q W E R T Y U I O P / A S D F G H select steps 1–16.
+// Notes go through vocKeyOn(), so STEP REC, LIVE REC and the MIDI send behave exactly like a click on the piano.
+let volcaKeysMode = 'play';
+const VOC_KEY_SEMI = {   // KeyboardEvent.code → semitones above the left-most C of the on-screen piano
+  KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11,
+  KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16, Quote: 17,
+};
+const VOC_KEY_FALLBACK = { Semicolon: ';', Quote: "'" };
+const vocHeldKeys = new Map();   // code → { note, out, ch }: what to release, even if the overlay or track is gone by then
+let vocLayoutMap = null;         // the user's real key letters (Chromium); the labels follow QWERTZ / AZERTY
+if (navigator.keyboard && navigator.keyboard.getLayoutMap) {
+  navigator.keyboard.getLayoutMap().then(m => { vocLayoutMap = m; if (volcaOpenTi !== null) renderVolcaKeyboard(); }).catch(() => {});
+}
+function vocKeyLabel(code) {
+  const ch = vocLayoutMap && vocLayoutMap.get(code);
+  return (ch || VOC_KEY_FALLBACK[code] || code.replace('Key', '')).toUpperCase();
+}
+function isTextEntry(el) {
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+  if (el.tagName !== 'INPUT') return false;
+  return !['range', 'checkbox', 'radio', 'button', 'file'].includes((el.type || '').toLowerCase());
+}
+function isTypingTarget(el) { return isTextEntry(el) || !!(el && el.tagName === 'SELECT'); }
+
+function vocOverlayOpen() { return document.getElementById('volca-ov-bg').classList.contains('open') && volcaOpenTi !== null; }
+function vocPressKey(code, note) {
+  const tr  = state.seqTracks[volcaOpenTi];
+  vocHeldKeys.set(code, { note, out: getVolcaOutput(tr.midiOutputId), ch: (tr.midiChannel - 1) & 0xF });
+  const keyEl = document.querySelector(`#voc-kb [data-note="${note}"]`);
+  if (keyEl) keyEl.classList.add('pressed');
+  vocKeyOn(note);
+}
+function vocReleaseKey(code) {
+  const h = vocHeldKeys.get(code);
+  if (!h) return;
+  vocHeldKeys.delete(code);
+  // the same note can be held by two keys (after an octave change): let go only when the last one is up
+  for (const o of vocHeldKeys.values()) if (o.note === h.note && o.out === h.out && o.ch === h.ch) return;
+  try { if (h.out) h.out.send([0x80 | h.ch, h.note, 0]); } catch (err) { /* the device went away: nothing left to release */ }
+  if (debugMonitorOn) debugLogMidi('PREVIEW-OFF', { note: h.note, ch: h.ch, out: h.out });
+  const keyEl = document.querySelector(`#voc-kb [data-note="${h.note}"]`);
+  if (keyEl) keyEl.classList.remove('pressed');
+}
+function vocReleaseAll() { [...vocHeldKeys.keys()].forEach(vocReleaseKey); }
+
 document.addEventListener('keydown', e => {
-  if (!document.getElementById('volca-ov-bg').classList.contains('open')) return;
-  if (e.target.tagName === 'INPUT') return;
-  const ki = VOC_STEP_KEYS.indexOf(e.key.toLowerCase());
-  if (ki !== -1 && ki < Math.min(effTrackSteps(state.seqTracks[volcaOpenTi]), 16)) {
+  if (!vocOverlayOpen()) return;
+  // macOS stops sending keyup for letters once Cmd is down, so let go of everything the moment a modifier arrives
+  if (e.key === 'Meta' || e.key === 'Control') { vocReleaseAll(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;           // Cmd+S, Cmd+Z, Cmd+R ... stay the app's and the browser's
+  if (isTypingTarget(e.target)) return;
+  const tr = state.seqTracks[volcaOpenTi];
+  if (!tr) return;
+  const maxStep = Math.min(effTrackSteps(tr), 16);
+
+  if (e.code === 'Space') {                                  // the overlay covers the transport, so Space runs it from here
     e.preventDefault(); e.stopPropagation();
-    volcaStepSel = ki;
+    if (e.repeat) return;
+    if (e.target && e.target !== document.body && e.target.blur) e.target.blur();   // else the keyup would click the focused button
+    const started = state.playing ? pausePlay() : startPlay();
+    Promise.resolve(started).then(() => { if (volcaOpenTi !== null) renderVolcaStepGrid(); }).catch(err => console.error(err));
+    return;
+  }
+
+  if (volcaKeysMode === 'play') {
+    if (e.code === 'KeyZ' || e.code === 'KeyX') {
+      e.preventDefault(); e.stopPropagation();
+      if (e.repeat) return;
+      const next = Math.max(0, Math.min(6, volcaKbOctave + (e.code === 'KeyX' ? 1 : -1)));
+      if (next !== volcaKbOctave) { volcaKbOctave = next; renderVolcaKeyboard(); }
+      return;
+    }
+    const semi = VOC_KEY_SEMI[e.code];
+    if (semi !== undefined) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.repeat) return;                                  // holding a key must not retrigger
+      if (vocHeldKeys.has(e.code)) vocReleaseKey(e.code);    // a keyup got lost: let go first, then play again
+      vocPressKey(e.code, (volcaKbOctave + 1) * 12 + semi);
+      return;
+    }
+  }
+
+  if (e.target.tagName === 'INPUT') return;                  // a focused slider keeps its own arrows, Delete, letters
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault(); e.stopPropagation();
+    volcaStepSel = Math.max(0, Math.min(maxStep - 1, volcaStepSel + (e.key === 'ArrowRight' ? 1 : -1)));
     renderVolcaStepGrid();
     return;
+  }
+  if (volcaKeysMode === 'steps') {
+    const ki = VOC_STEP_KEYS.indexOf(e.key.toLowerCase());
+    if (ki !== -1 && ki < maxStep) {
+      e.preventDefault(); e.stopPropagation();
+      volcaStepSel = ki;
+      renderVolcaStepGrid();
+      return;
+    }
   }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault(); e.stopPropagation();
@@ -4589,6 +4791,20 @@ document.addEventListener('keydown', e => {
     renderSeqZone();
     commitHistory();
   }
+});
+// keyup must never be filtered: a note that went down has to come up, whatever has focus by then
+document.addEventListener('keyup', e => {
+  if (e.key === 'Meta' || e.key === 'Control') { vocReleaseAll(); return; }
+  if (vocHeldKeys.has(e.code)) vocReleaseKey(e.code);
+});
+window.addEventListener('blur', vocReleaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) vocReleaseAll(); });
+document.getElementById('voc-keys-toggle').addEventListener('click', e => {
+  e.currentTarget.blur();
+  vocReleaseAll();
+  volcaKeysMode = volcaKeysMode === 'play' ? 'steps' : 'play';
+  renderVolcaKeyboard();
+  renderVolcaStepGrid();
 });
 
 // Volca overlay wiring
@@ -5891,11 +6107,31 @@ document.getElementById('btn-undo').addEventListener('click', performUndo);
 document.getElementById('btn-redo').addEventListener('click', performRedo);
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    if (isTextEntry(document.activeElement)) return;     // a slider with focus must not block undo
     e.preventDefault();
     if (e.shiftKey) performRedo(); else performUndo();
   }
 });
+
+// Full screen: the button toggles it, Esc leaves it (the browser handles Esc itself).
+(() => {
+  const btn = document.getElementById('btn-fullscreen');
+  if (!document.fullscreenEnabled) { btn.style.display = 'none'; return; }
+  const sync = () => {
+    const on = !!document.fullscreenElement;
+    btn.classList.toggle('is-fs', on);
+    btn.title = on ? 'Exit full screen (Esc)' : 'Full screen (Esc to exit)';
+    btn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  };
+  btn.addEventListener('click', () => {
+    btn.blur();                                           // a focused button would catch the next Space press and leave full screen
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .catch(() => showToast('The browser did not allow full screen here.', 'info', 3500));
+  });
+  document.addEventListener('fullscreenchange', sync);
+  sync();
+})();
 
 // A back/forward navigation can restore this page from the browser's
 // bfcache instead of re-running this script from scratch — the whole JS
