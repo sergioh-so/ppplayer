@@ -568,6 +568,23 @@
       cursor: pointer; outline: none; max-width: 150px; display: none;
     }
     .midi-select:focus { border-color: var(--border-3); color: var(--text); }
+    /* CLOCK TO: a button that looks like the MIDI dropdowns and opens a short device list. Its caption hangs
+       below it (like a knob's), so the FX bar, already full at 1440px, does not have to grow by a whole label. */
+    .clock-to-field { position: relative; display: none; flex-shrink: 0; }
+    .clock-to-cap { position: absolute; left: 0; top: 100%; margin-top: 3px; white-space: nowrap; pointer-events: none; }
+    .clock-to-btn { display: block; height: 23px; min-width: 52px; max-width: 104px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .clock-to-btn.has-targets { color: var(--text); }
+    .clock-to-menu {
+      position: fixed; z-index: 150; display: none; min-width: 220px; max-width: 320px; padding: 10px 12px;
+      background: #141414; box-shadow: 0 16px 40px rgba(0,0,0,0.7);
+    }
+    .clock-to-menu.open { display: block; }
+    .clock-to-help { font-size: 10px; line-height: 1.5; color: var(--text-dim); margin-bottom: 6px; }
+    .clock-to-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 11px; color: var(--text-muted); cursor: pointer; }
+    .clock-to-row:hover { color: var(--text); }
+    .clock-to-row input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .clock-to-row.missing { color: var(--text-dim); font-style: italic; }
+    .clock-to-empty { font-size: 11px; color: var(--text-dim); padding: 5px 0; }
 
     /* ── Overlay ─────────────────────────────────────────────────── */
     .overlay-bg {
@@ -1070,6 +1087,10 @@
       <div class="toggle-switch" id="midi-toggle" title="MIDI Master clock on/off"></div>
       <span class="fx-name">MIDI OUT</span>
       <select id="midi-out-select" class="midi-select"><option value="">— no device —</option></select>
+      <div class="clock-to-field" id="clock-to-field">
+        <button type="button" id="clock-to-btn" class="midi-select clock-to-btn" aria-haspopup="true" aria-expanded="false" aria-controls="clock-to-menu" title="Devices that also start, stop and follow PPPlayer's tempo, for example a Korg SQ-1. Pick them before you press Play.">none</button>
+        <span class="knob-lbl clock-to-cap">Clock to</span>
+      </div>
       <span class="fx-name">MIDI IN</span>
       <select id="midi-in-select" class="midi-select"><option value="">— no device —</option></select>
       <span class="fx-name" style="margin-left:10px;">EXT SYNC</span>
@@ -1080,6 +1101,9 @@
     </div>
   </div>
 </div>
+
+<!-- CLOCK TO device list (opens above the FX bar) -->
+<div class="clock-to-menu" id="clock-to-menu" role="group" aria-label="Clock to"></div>
 
 <!-- ── Latency Debug HUD ──────────────────────────────────────────────── -->
 <div id="debug-hud"></div>
@@ -1618,7 +1642,11 @@ const clatter = { ready: null, node: null, gains: [], meters: null };
 function isClatterTrack(tr) { return !!tr && tr.type === 'clatter'; }
 function hasClatterGroup() { return state.seqTracks.some(isClatterTrack); }
 let clickSynth = null, clickGain = null, clickLoop = null, clickBeatCount = 0;
-let midiAccess=null, midiOut=null, midiIn=null, midiClockLoop=null, midiEnabled=false, audioPerfOffset=0;
+let midiAccess=null, midiOut=null, midiIn=null, midiEnabled=false, audioPerfOffset=0;
+// Extra outputs that follow PPPlayer's transport (CLOCK TO): [{ id, name }]. Saved with the scene. A device that is
+// not plugged in stays in the list, inactive, so the scene still remembers it.
+let clockTargets = [];
+const MAX_CLOCK_TARGETS = 8;
 let liveArmedTi = null;
 let followExternalClock = false;
 let copySourceTi = null;
@@ -1999,7 +2027,7 @@ function playStep(time,tick) {
 }
 
 function finishPlayback() {
-  stopTrackClocks();
+  stopMIDIClock();
   Tone.Transport.stop();
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   stopAllRunners();
@@ -2048,6 +2076,8 @@ function populateMIDIOutputs() {
     sel.appendChild(opt);
   }
   midiOut = prev ? (midiAccess.outputs.get(prev) || null) : null;
+  relinkClockTargets();    // a CLOCK TO device that was missing can be back; one that left shows as not connected
+  renderClockTargets();
 }
 
 function populateMIDIInputs() {
@@ -2379,91 +2409,121 @@ function stopClickLoop() {
   if (clickLoop) { clickLoop.stop(); clickLoop.dispose(); clickLoop = null; }
 }
 
-function startMIDIClock() {
-  if (!midiEnabled || !midiOut) return;
-  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
-  midiOut.send([0xFA]); // MIDI Start
-  midiClockLoop = new Tone.Loop((time) => {
-    if (midiOut) midiOut.send([0xF8], Math.max(0, time * 1000 + audioPerfOffset));
-  }, '24n');
-  midiClockLoop.start(0);
-}
-
-function stopMIDIClock() {
-  if (midiClockLoop) { midiClockLoop.stop(); midiClockLoop.dispose(); midiClockLoop = null; }
-  if (midiEnabled && midiOut) midiOut.send([0xFC]); // MIDI Stop
-}
-
-function pauseMIDIClock() {
-  if (midiEnabled && midiOut) midiOut.send([0xFC]); // MIDI Stop on pause
-}
-
-function resumeMIDIClock() {
-  if (!midiEnabled || !midiOut) return;
-  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
-  midiOut.send([0xFB]); // MIDI Continue
-}
-
-// ── Per-track MIDI clock ──────────────────────────────────────────────────
+// ── MIDI clock: one stream per output device ──────────────────────────────
+// Start / Clock / Stop / Continue all leave through the functions below. A stream is the pulse train one
+// physical output receives, keyed by the output's id. So a device that is the global MIDI OUT, a track's
+// out and a CLOCK TO target at the same time still gets exactly one Start and one clock, never two.
+//   - The global MIDI OUT and every CLOCK TO target get standard MIDI clock: 24 pulses per quarter note.
+//     (Tone counts note values in whole notes, so a 96th note is a 24th of a quarter.)
+//   - A device that only a Volca / 0-Coast / Crave track points at gets that track's own clock division.
+const MIDI_CLOCK_INTERVAL = '96n';
+// Per-track clock divisions. These are Tone note values too, so '24n' (x1) is 6 pulses per quarter note.
+// They are left as they always were, for devices that only a track points at.
 const CLK_INTERVAL = { 'x4':'6n', 'x2':'12n', 'x1':'24n', '2x':'48n', '4x':'96n' };
-let trackClockLoops = [];
+let clockStreams = new Map();   // output id -> { interval, loop }
 
-function startTrackClocks() {
-  stopTrackClocks();
-  if (!midiAccess) return;
-  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
-  const sentStart = new Set();
+// The output a saved CLOCK TO target points at right now, or null if it is not plugged in.
+// Ids can change between browser sessions, so the device name is the fallback (same as MIDI OUT/IN on scene load).
+function clockOutputFor(target) {
+  if (!midiAccess || !target) return null;
+  const byId = midiAccess.outputs.get(target.id);
+  if (byId) return byId;
+  if (target.name) for (const o of midiAccess.outputs.values()) if (o.name === target.name) return o;
+  return null;
+}
+
+// Sends to an output by id, looked up fresh every time, so a device that is unplugged (or plugged back in)
+// mid-play never leaves a dead handle behind and never throws into the clock loop.
+function sendToOutput(id, bytes, timestamp) {
+  const o = midiAccess ? midiAccess.outputs.get(id) : null;
+  if (!o) return;
+  try { if (timestamp === undefined) o.send(bytes); else o.send(bytes, timestamp); }
+  catch (e) { /* the device went away between the lookup and the send */ }
+}
+
+// Who gets clock right now, and at which pulse length: output id -> Tone interval.
+// The first claim on a device wins: master outputs (MIDI OUT, CLOCK TO) before track-only ones.
+function planClockStreams() {
+  const plan = new Map();
+  if (midiEnabled) {
+    if (midiOut) plan.set(midiOut.id, MIDI_CLOCK_INTERVAL);
+    for (const t of clockTargets) { const o = clockOutputFor(t); if (o && !plan.has(o.id)) plan.set(o.id, MIDI_CLOCK_INTERVAL); }
+  }
   state.seqTracks.forEach(track => {
     if (!isMidiTrackType(track)) return;
     const out = getVolcaOutput(track.midiOutputId);
-    if (!out) return;
-    const interval = CLK_INTERVAL[track.clockDiv || 'x1'] || '24n';
-    if (!sentStart.has(out.id)) { out.send([0xFA]); sentStart.add(out.id); }
-    const loop = new Tone.Loop(time => {
-      const o = getVolcaOutput(track.midiOutputId);
-      if (o) o.send([0xF8], Math.max(0, time * 1000 + audioPerfOffset));
-    }, interval);
-    loop.start(0);
-    trackClockLoops.push({ loop, outId: out.id });
+    if (!out || plan.has(out.id)) return;
+    plan.set(out.id, CLK_INTERVAL[track.clockDiv || 'x1'] || '24n');
   });
+  return plan;
 }
 
-function stopTrackClocks() {
-  const sentStop = new Set();
-  trackClockLoops.forEach(({ loop, outId }) => {
-    loop.stop(); loop.dispose();
-    if (!sentStop.has(outId)) {
-      const o = midiAccess ? midiAccess.outputs.get(outId) : null;
-      if (o) o.send([0xFC]);
-      sentStop.add(outId);
-    }
-  });
-  trackClockLoops = [];
+function makeClockLoop(id, interval) {
+  const loop = new Tone.Loop((time) => {
+    sendToOutput(id, [0xF8], Math.max(0, time * 1000 + audioPerfOffset));
+  }, interval);
+  loop.start(0);
+  return loop;
 }
 
-function pauseTrackClocks() {
-  const sentStop = new Set();
-  trackClockLoops.forEach(({ loop, outId }) => {
-    loop.stop();
-    if (!sentStop.has(outId)) {
-      const o = midiAccess ? midiAccess.outputs.get(outId) : null;
-      if (o) o.send([0xFC]);
-      sentStop.add(outId);
-    }
-  });
+function dropClockStream(id) {
+  const s = clockStreams.get(id);
+  if (!s) return;
+  s.loop.stop(); s.loop.dispose();
+  clockStreams.delete(id);
 }
 
-function resumeTrackClocks() {
+// Play: Start, then the pulses, to every planned output. Who is in the plan is decided here, at Play.
+function startMIDIClock() {
+  for (const id of [...clockStreams.keys()]) dropClockStream(id);   // nothing left over from an earlier run
   audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
-  const sentCont = new Set();
-  trackClockLoops.forEach(({ loop, outId }) => {
-    loop.start(0);
-    if (!sentCont.has(outId)) {
-      const o = midiAccess ? midiAccess.outputs.get(outId) : null;
-      if (o) o.send([0xFB]);
-      sentCont.add(outId);
+  for (const [id, interval] of planClockStreams()) {
+    sendToOutput(id, [0xFA]); // MIDI Start
+    clockStreams.set(id, { interval, loop: makeClockLoop(id, interval) });
+  }
+}
+
+// Stop, and the end of a run (loop count reached): Stop to every output that was clocked.
+function stopMIDIClock() {
+  for (const id of [...clockStreams.keys()]) {
+    dropClockStream(id);
+    sendToOutput(id, [0xFC]); // MIDI Stop
+  }
+}
+
+// The transport itself holds the pulses while paused, so only the messages are sent here.
+function pauseMIDIClock() {
+  for (const id of clockStreams.keys()) sendToOutput(id, [0xFC]); // MIDI Stop on pause
+}
+
+function resumeMIDIClock() {
+  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
+  for (const id of clockStreams.keys()) sendToOutput(id, [0xFB]); // MIDI Continue
+}
+
+// Routing changed while playing (a device unticked, MIDI OUT changed or switched off, a clock division changed):
+// bring the running streams in line. An output that is no longer wanted gets Stop; one whose pulse length changed
+// swaps its loop and keeps its place; nothing new starts mid-play. A device joins at the next Play.
+function syncMIDIClock() {
+  if (!clockStreams.size) return;
+  const plan = planClockStreams();
+  for (const [id, s] of [...clockStreams]) {
+    if (!plan.has(id)) { dropClockStream(id); sendToOutput(id, [0xFC]); }
+    else if (plan.get(id) !== s.interval) {
+      s.loop.stop(); s.loop.dispose();
+      s.interval = plan.get(id);
+      s.loop = makeClockLoop(id, s.interval);
     }
-  });
+  }
+}
+
+// The MIDI controls in the FX bar only show while MIDI is on.
+function showMidiControls(on) {
+  for (const id of ['midi-out-select', 'midi-in-select']) {
+    document.getElementById(id).style.display = on ? 'inline-block' : 'none';
+  }
+  document.getElementById('clock-to-field').style.display = on ? 'block' : 'none';
+  if (!on) closeClockMenu(false);
 }
 
 document.getElementById('midi-toggle').addEventListener('click', async () => {
@@ -2471,20 +2531,118 @@ document.getElementById('midi-toggle').addEventListener('click', async () => {
     if (!midiAccess) { const ok = await initMIDI(); if (!ok) return; }
     midiEnabled = true;
     document.getElementById('midi-toggle').classList.add('on');
-    document.getElementById('midi-out-select').style.display = 'inline-block';
-    document.getElementById('midi-in-select').style.display = 'inline-block';
+    showMidiControls(true);
+    relinkClockTargets(); renderClockTargets();
   } else {
-    if (state.playing) stopMIDIClock();
     midiEnabled = false;
     document.getElementById('midi-toggle').classList.remove('on');
-    document.getElementById('midi-out-select').style.display = 'none';
-    document.getElementById('midi-in-select').style.display = 'none';
+    showMidiControls(false);
+    syncMIDIClock(); // MIDI OUT and CLOCK TO get Stop here; an output that only a track points at keeps its clock
   }
 });
 
 document.getElementById('midi-out-select').addEventListener('change', e => {
   midiOut = e.target.value ? midiAccess.outputs.get(e.target.value) : null;
+  syncMIDIClock();
 });
+
+// ── CLOCK TO: devices that follow PPPlayer's Play, Stop and tempo ───────────
+// For a hardware sequencer (a Korg SQ-1, later an OP-Z) that PPPlayer should start, stop and clock without
+// playing any of its notes. Chosen devices get Start / Clock / Stop / Continue in step with the transport,
+// alongside MIDI OUT. See planClockStreams() for how a device that is chosen twice still gets one clock.
+function relinkClockTargets() {
+  if (!midiAccess) return;
+  const outs = [...midiAccess.outputs.values()];
+  const taken = new Set(clockTargets.map(t => t.id));
+  for (const t of clockTargets) {
+    const o = midiAccess.outputs.get(t.id);
+    if (o) { if (o.name) t.name = o.name; continue; }
+    const byName = t.name && outs.find(x => x.name === t.name && !taken.has(x.id));
+    if (byName) { taken.add(byName.id); t.id = byName.id; }   // the same device under a new id this session
+  }
+  clockTargets = clockTargets.filter((t, i, a) => a.findIndex(u => u.id === t.id) === i);
+}
+
+function clockToLabel() {
+  const btn = document.getElementById('clock-to-btn');
+  const n = clockTargets.length;
+  btn.textContent = n === 0 ? 'none' : n === 1 ? (clockTargets[0].name || 'device') : n + ' devices';
+  btn.classList.toggle('has-targets', n > 0);
+  const names = clockTargets.map(t => t.name || t.id).join(', ');
+  btn.setAttribute('aria-label', 'Clock to: ' + (n ? names : 'none'));
+  btn.title = "Devices that also start, stop and follow PPPlayer's tempo, for example a Korg SQ-1. Pick them before you press Play."
+    + (n ? ' Now: ' + names + '.' : '');
+}
+
+function renderClockTargets() {
+  clockToLabel();
+  const menu = document.getElementById('clock-to-menu');
+  menu.textContent = '';
+  const help = document.createElement('div');
+  help.className = 'clock-to-help';
+  help.textContent = "These devices start, stop and follow PPPlayer's tempo. Pick them before you press Play.";
+  menu.appendChild(help);
+  const live = midiAccess ? [...midiAccess.outputs.values()] : [];
+  const rows = live.map(o => ({ id: o.id, name: o.name || o.id, missing: false }));
+  for (const t of clockTargets) if (!live.some(o => o.id === t.id)) rows.push({ id: t.id, name: t.name || t.id, missing: true });
+  if (!rows.length) {
+    const none = document.createElement('div');
+    none.className = 'clock-to-empty';
+    none.textContent = 'No MIDI devices found.';
+    menu.appendChild(none);
+  }
+  for (const r of rows) {
+    const row = document.createElement('label');
+    row.className = 'clock-to-row' + (r.missing ? ' missing' : '');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = clockTargets.some(t => t.id === r.id);
+    cb.addEventListener('change', () => {
+      if (cb.checked && clockTargets.length >= MAX_CLOCK_TARGETS) { cb.checked = false; return; }
+      setClockTarget(r.id, r.name, cb.checked);
+    });
+    const name = document.createElement('span');
+    name.textContent = r.name + (r.missing ? ' (not connected)' : '');
+    row.append(cb, name);
+    menu.appendChild(row);
+  }
+}
+
+function setClockTarget(id, name, on) {
+  clockTargets = clockTargets.filter(t => t.id !== id);
+  if (on) clockTargets.push({ id, name });
+  clockToLabel();
+  syncMIDIClock(); // unticking mid-play stops that device now; a newly ticked one joins at the next Play
+}
+
+function closeClockMenu(refocus) {
+  const menu = document.getElementById('clock-to-menu');
+  if (!menu.classList.contains('open')) return;
+  menu.classList.remove('open');
+  const btn = document.getElementById('clock-to-btn');
+  btn.setAttribute('aria-expanded', 'false');
+  if (refocus) btn.focus();
+}
+
+function openClockMenu() {
+  renderClockTargets();
+  const menu = document.getElementById('clock-to-menu');
+  const btn = document.getElementById('clock-to-btn');
+  menu.classList.add('open');
+  btn.setAttribute('aria-expanded', 'true');
+  const r = btn.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+  menu.style.bottom = (window.innerHeight - r.top + 6) + 'px';
+  const first = menu.querySelector('input');
+  if (first) first.focus();
+}
+
+document.getElementById('clock-to-btn').addEventListener('click', () => {
+  if (document.getElementById('clock-to-menu').classList.contains('open')) closeClockMenu(true); else openClockMenu();
+});
+document.addEventListener('mousedown', e => { if (!e.target.closest('#clock-to-menu, #clock-to-btn')) closeClockMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeClockMenu(true); });
+window.addEventListener('resize', () => closeClockMenu(false));
 
 document.getElementById('midi-in-select').addEventListener('change', e => {
   if (midiIn) midiIn.onmidimessage = null;
@@ -2540,7 +2698,6 @@ async function startPlay() {
   startSequencer();
   startAllRunners();
   startMIDIClock();
-  startTrackClocks();
   startClickLoop();
 }
 
@@ -2549,7 +2706,6 @@ function pausePlay() {
   Tone.Transport.pause();
   clatterCancel();
   pauseMIDIClock();
-  pauseTrackClocks();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.pauseVideo(); } catch(e){} });
     r.spotifyCtls.forEach(c => { try { c.pause(); } catch(e){} });
@@ -2564,7 +2720,6 @@ function resumePlay() {
   if (!state.paused) return;
   Tone.Transport.start('+0.05');
   resumeMIDIClock();
-  resumeTrackClocks();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.playVideo(); } catch(e){} });
     r.spotifyCtls.forEach(c => { try { c.resume(); } catch(e){} });
@@ -2579,7 +2734,6 @@ function stopPlay() {
   if (debugMonitorOn) debugLogLine('■ STOP');
   panicAllNotes();
   debugSessionStartMs = null;
-  stopTrackClocks();
   stopMIDIClock();
   stopClickLoop();
   Tone.Transport.stop(); Tone.Transport.cancel();
@@ -2809,7 +2963,7 @@ document.getElementById('seq-zone').addEventListener('click', e => {
   if (solo)   { const ti=+solo.dataset.seqSolo; state.seqTracks[ti].solo=!state.seqTracks[ti].solo; state.seqTracks.forEach((_,i)=>updateTrackGain(i)); render(); }
   if (photoBtn) { handlePhotoClick(+photoBtn.dataset.photoTi); return; }
   const clkBtn = e.target.closest('[data-clk-ti]');
-  if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; if (state.playing) startTrackClocks(); render(); commitHistory(); return; }
+  if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; syncMIDIClock(); render(); commitHistory(); return; }
   const stepArm   = e.target.closest('[data-steplen-arm]');
   if (stepArm) {
     const ti = +stepArm.dataset.steplenArm;
@@ -4888,6 +5042,7 @@ function getSerializableState() {
     inId: midiIn?.id ?? null,
     inName: midiIn?.name ?? null,
     followExternalClock,
+    clockTargets: clockTargets.map(t => ({ id: t.id, name: t.name })),
   };
   return snapshot;
 }
@@ -4900,6 +5055,10 @@ function getSerializableState() {
 async function restoreMidiSettings(midi) {
   followExternalClock = !!midi?.followExternalClock;
   document.getElementById('ext-clock-toggle').classList.toggle('on', followExternalClock);
+  // CLOCK TO belongs to the scene: kept even if MIDI is off or refused here, so saving again does not lose it.
+  // A device that is not plugged in stays in the list, inactive.
+  clockTargets = (midi?.clockTargets || []).map(t => ({ id: t.id, name: t.name }));
+  renderClockTargets();
   if (!midi?.enabled) return;
 
   if (!midiAccess) await initMIDI();
@@ -4907,8 +5066,8 @@ async function restoreMidiSettings(midi) {
 
   midiEnabled = true;
   document.getElementById('midi-toggle').classList.add('on');
-  document.getElementById('midi-out-select').style.display = 'inline-block';
-  document.getElementById('midi-in-select').style.display = 'inline-block';
+  showMidiControls(true);
+  relinkClockTargets(); renderClockTargets();
 
   if (midi.outId || midi.outName) {
     const match = [...midiAccess.outputs.values()].find(o => o.id === midi.outId || o.name === midi.outName);
@@ -5609,6 +5768,29 @@ function normalizeBlocks(raw, trackCount) {
   return out;
 }
 
+// The saved MIDI setup (`_midi`): every field present, typed and bounded, or null. Device ids and names only
+// ever end up in text nodes and in comparisons, never in markup, but they are still kept short and plain.
+function normalizeMidi(raw) {
+  if (!isObj(raw)) return null;
+  const str = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null);
+  const targets = [];
+  if (Array.isArray(raw.clockTargets)) {
+    for (const t of raw.clockTargets.slice(0, MAX_CLOCK_TARGETS)) {
+      if (!isObj(t)) continue;
+      const id = str(t.id), name = str(t.name);
+      if (!id && !name) continue;
+      targets.push({ id: id || name, name: name || id });
+    }
+  }
+  return {
+    enabled: raw.enabled === true,
+    outId: str(raw.outId), outName: str(raw.outName),
+    inId: str(raw.inId), inName: str(raw.inName),
+    followExternalClock: raw.followExternalClock === true,
+    clockTargets: targets,
+  };
+}
+
 // Turns whatever a scene file contained into data the app can safely use, or
 // throws a readable error. Pure: it never touches `state`, so a bad file can
 // not leave the app half-loaded.
@@ -5659,7 +5841,7 @@ function normalizeScene(raw) {
     loop:  ['1', 'n', 'inf'].includes(raw.loop) ? raw.loop : 'inf',
     loopN: clampInt(raw.loopN, 1, 99, 4),
     plTracks, seqTracks, plBlocks, seqBlocks, fx, clatter: clatterState,
-    midi: isObj(raw._midi) ? raw._midi : null,
+    midi: normalizeMidi(raw._midi),
     silentSamples,
   };
 }
