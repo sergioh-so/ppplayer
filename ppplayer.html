@@ -576,6 +576,7 @@
     .clock-to-btn.has-targets { color: var(--text); }
     .clock-to-menu {
       position: fixed; z-index: 150; display: none; min-width: 220px; max-width: 320px; padding: 10px 12px;
+      max-height: min(60vh, 360px); overflow-y: auto; outline: none;
       background: #141414; box-shadow: 0 16px 40px rgba(0,0,0,0.7);
     }
     .clock-to-menu.open { display: block; }
@@ -585,6 +586,7 @@
     .clock-to-row input { margin: 0; accent-color: var(--accent); cursor: pointer; }
     .clock-to-row.missing { color: var(--text-dim); font-style: italic; }
     .clock-to-empty { font-size: 11px; color: var(--text-dim); padding: 5px 0; }
+    .clock-to-note { font-size: 10px; line-height: 1.5; color: var(--pl-accent); margin-bottom: 4px; }
 
     /* ── Overlay ─────────────────────────────────────────────────── */
     .overlay-bg {
@@ -1088,7 +1090,7 @@
       <span class="fx-name">MIDI OUT</span>
       <select id="midi-out-select" class="midi-select"><option value="">— no device —</option></select>
       <div class="clock-to-field" id="clock-to-field">
-        <button type="button" id="clock-to-btn" class="midi-select clock-to-btn" aria-haspopup="true" aria-expanded="false" aria-controls="clock-to-menu" title="Devices that also start, stop and follow PPPlayer's tempo, for example a Korg SQ-1. Pick them before you press Play.">none</button>
+        <button type="button" id="clock-to-btn" class="midi-select clock-to-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="clock-to-menu" title="Devices that also start, stop and follow PPPlayer's tempo, for example a Korg SQ-1. Pick them before you press Play.">none</button>
         <span class="knob-lbl clock-to-cap">Clock to</span>
       </div>
       <span class="fx-name">MIDI IN</span>
@@ -1103,7 +1105,7 @@
 </div>
 
 <!-- CLOCK TO device list (opens above the FX bar) -->
-<div class="clock-to-menu" id="clock-to-menu" role="group" aria-label="Clock to"></div>
+<div class="clock-to-menu" id="clock-to-menu" role="group" aria-label="Clock to" tabindex="-1"></div>
 
 <!-- ── Latency Debug HUD ──────────────────────────────────────────────── -->
 <div id="debug-hud"></div>
@@ -1602,6 +1604,7 @@ function applyHistorySnapshot(snap) {
   if (clatterOvTi !== null) renderClatterOverlay();
   reattachSampleBuffers();     // a snapshot taken before a scene's samples finished loading has no audio yet
   if (volcaOpenTi !== null && !state.seqTracks[volcaOpenTi]) closeVolcaOverlay();   // undo took the open track away
+  syncMIDIClock();             // a clock pill or a track's MIDI output may have come back different
   render();
   if (volcaOpenTi !== null) { renderVolcaStepGrid(); renderVolcaSynth(); renderVolcaMidi(); }
   updateUndoRedoButtons();
@@ -1841,6 +1844,7 @@ function startSequencer() {
   state.seqTracks.forEach((tr, ti) => { trackCursors[ti] = { cursor: effLoopStart(tr) }; });
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   Tone.Transport.cancel();
+  rearmClockStreams();   // cancel() wipes the MIDI clock pulses too; a step-count change mid-play comes through here
   Tone.Transport.bpm.value = state.bpm;
   // A Tone.Loop (rather than a fixed-length Tone.Sequence) so each track can
   // keep its own step cursor/length instead of all tracks sharing one
@@ -1868,7 +1872,7 @@ function startSequencer() {
     if (globalStep===state.steps-1) {
       loopPassCount++;
       const limit = state.loop==='1'?1:(state.loop==='n'?state.loopN:Infinity);
-      if (loopPassCount>=limit) Tone.Transport.scheduleOnce(()=>finishPlayback(),'+16n');
+      if (loopPassCount>=limit) Tone.Transport.scheduleOnce((t)=>finishPlayback(t),'+16n');
       if (pendingLoopBoundaryActions.length) {
         const actions = pendingLoopBoundaryActions.slice();
         pendingLoopBoundaryActions = [];
@@ -2026,9 +2030,11 @@ function playStep(time,tick) {
   return stepMap;
 }
 
-function finishPlayback() {
-  stopMIDIClock();
-  Tone.Transport.stop();
+function finishPlayback(time) {
+  // `time` is when the run ends. The transport stops exactly there too, so the last pulses go out first and
+  // the Stop that follows them is stamped with the same moment (it used to leave a few pulses after the Stop).
+  stopMIDIClock(time);
+  Tone.Transport.stop(time);
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   stopAllRunners();
   state.playing  = false;
@@ -2417,19 +2423,43 @@ function stopClickLoop() {
 //     (Tone counts note values in whole notes, so a 96th note is a 24th of a quarter.)
 //   - A device that only a Volca / 0-Coast / Crave track points at gets that track's own clock division.
 const MIDI_CLOCK_INTERVAL = '96n';
-// Per-track clock divisions. These are Tone note values too, so '24n' (x1) is 6 pulses per quarter note.
-// They are left as they always were, for devices that only a track points at.
+// Per-track clock divisions, for a device that ONLY a Volca / 0-Coast / Crave track points at.
+// These are Tone note values (counted in whole notes), so the pills x4, x2, x1, 2x, 4x give 1.5, 3, 6, 12 and
+// 24 pulses per quarter note. Only 4x is real 24 ppqn MIDI clock; x1, the default, is 6.
+// A device that is MIDI OUT or a CLOCK TO target ignores these pills and always gets 24 ppqn (MIDI_CLOCK_INTERVAL).
+// So a device that was set up to make up for the old 6 ppqn MIDI OUT now runs 4x faster.
+// Whether x1 should become 24 ppqn is a separate decision; this table is deliberately left as it was.
 const CLK_INTERVAL = { 'x4':'6n', 'x2':'12n', 'x1':'24n', '2x':'48n', '4x':'96n' };
-let clockStreams = new Map();   // output id -> { interval, loop }
+let clockStreams = new Map();   // output id -> { id, interval, loop }
+let retiredClockLoops = [];     // loops of a run that ended by itself, left to play out their last pulses
 
-// The output a saved CLOCK TO target points at right now, or null if it is not plugged in.
-// Ids can change between browser sessions, so the device name is the fallback (same as MIDI OUT/IN on scene load).
+// Which of `ports` a saved { id, name } means. The id counts only if the name still agrees (when both are known),
+// because ids are handed out per browser session and can point at a different device next time. Without a usable
+// id the name decides, but only if exactly one port has it: "USB MIDI Device" twice is not a match for either.
+function matchSavedPort(ports, id, name) {
+  const list = [...ports];
+  const byId = id ? list.find(p => p.id === id) : null;
+  if (byId && (!name || !byId.name || byId.name === name)) return byId;
+  if (!name) return null;
+  const same = list.filter(p => p.name === name);
+  return same.length === 1 ? same[0] : null;
+}
+
+// The output a saved CLOCK TO target is on right now, or null if it is not plugged in. Names are re-linked by
+// relinkClockTargets(), so here only the id counts, and only while the name still agrees.
 function clockOutputFor(target) {
   if (!midiAccess || !target) return null;
-  const byId = midiAccess.outputs.get(target.id);
-  if (byId) return byId;
-  if (target.name) for (const o of midiAccess.outputs.values()) if (o.name === target.name) return o;
-  return null;
+  const o = midiAccess.outputs.get(target.id);
+  return o && (!target.name || !o.name || o.name === target.name) ? o : null;
+}
+
+// The outputs that follow the transport on PPPlayer's say-so: MIDI OUT and the CLOCK TO targets (while MIDI is on).
+function masterOutputIds() {
+  const ids = [];
+  if (!midiEnabled) return ids;
+  if (midiOut) ids.push(midiOut.id);
+  for (const t of clockTargets) { const o = clockOutputFor(t); if (o) ids.push(o.id); }
+  return ids;
 }
 
 // Sends to an output by id, looked up fresh every time, so a device that is unplugged (or plugged back in)
@@ -2445,10 +2475,7 @@ function sendToOutput(id, bytes, timestamp) {
 // The first claim on a device wins: master outputs (MIDI OUT, CLOCK TO) before track-only ones.
 function planClockStreams() {
   const plan = new Map();
-  if (midiEnabled) {
-    if (midiOut) plan.set(midiOut.id, MIDI_CLOCK_INTERVAL);
-    for (const t of clockTargets) { const o = clockOutputFor(t); if (o && !plan.has(o.id)) plan.set(o.id, MIDI_CLOCK_INTERVAL); }
-  }
+  for (const id of masterOutputIds()) plan.set(id, MIDI_CLOCK_INTERVAL);
   state.seqTracks.forEach(track => {
     if (!isMidiTrackType(track)) return;
     const out = getVolcaOutput(track.midiOutputId);
@@ -2458,10 +2485,10 @@ function planClockStreams() {
   return plan;
 }
 
-function makeClockLoop(id, interval) {
+function makeClockLoop(s) {
   const loop = new Tone.Loop((time) => {
-    sendToOutput(id, [0xF8], Math.max(0, time * 1000 + audioPerfOffset));
-  }, interval);
+    sendToOutput(s.id, [0xF8], Math.max(0, time * 1000 + audioPerfOffset));
+  }, s.interval);
   loop.start(0);
   return loop;
 }
@@ -2473,22 +2500,57 @@ function dropClockStream(id) {
   clockStreams.delete(id);
 }
 
-// Play: Start, then the pulses, to every planned output. Who is in the plan is decided here, at Play.
-function startMIDIClock() {
-  for (const id of [...clockStreams.keys()]) dropClockStream(id);   // nothing left over from an earlier run
-  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
-  for (const [id, interval] of planClockStreams()) {
-    sendToOutput(id, [0xFA]); // MIDI Start
-    clockStreams.set(id, { interval, loop: makeClockLoop(id, interval) });
+function disposeRetiredClockLoops() {
+  for (const loop of retiredClockLoops) { try { loop.stop(); loop.dispose(); } catch (e) { /* already gone */ } }
+  retiredClockLoops = [];
+}
+
+// Tone.Transport.cancel() wipes every scheduled event, the clock pulses included. startSequencer() calls it, and it
+// runs again mid-play when the step count changes. Without this the devices would be started and then get no clock.
+function rearmClockStreams() {
+  for (const s of clockStreams.values()) {
+    try { s.loop.dispose(); } catch (e) { /* already gone */ }
+    s.loop = makeClockLoop(s);
   }
 }
 
-// Stop, and the end of a run (loop count reached): Stop to every output that was clocked.
-function stopMIDIClock() {
-  for (const id of [...clockStreams.keys()]) {
-    dropClockStream(id);
-    sendToOutput(id, [0xFC]); // MIDI Stop
+// A running stream's device came back under a new id (see relinkClockTargets): the stream follows it.
+function rekeyClockStream(oldId, newId) {
+  const s = clockStreams.get(oldId);
+  if (!s || oldId === newId) return;
+  if (clockStreams.has(newId)) { dropClockStream(oldId); return; }   // that device already has its own stream
+  clockStreams.delete(oldId);
+  s.id = newId;
+  clockStreams.set(newId, s);
+}
+
+// Play: Start, then the pulses, to every planned output. Who is in the plan is decided here, at Play.
+function startMIDIClock() {
+  for (const id of [...clockStreams.keys()]) dropClockStream(id);   // nothing left over from an earlier run
+  disposeRetiredClockLoops();
+  audioPerfOffset = performance.now() - Tone.context.rawContext.currentTime * 1000;
+  for (const [id, interval] of planClockStreams()) {
+    sendToOutput(id, [0xFA]); // MIDI Start
+    const s = { id, interval, loop: null };
+    s.loop = makeClockLoop(s);
+    clockStreams.set(id, s);
   }
+}
+
+// Stop: to every output that was clocked, and to MIDI OUT and the CLOCK TO devices even when nothing was running
+// (a device someone started by hand gets stopped too, as before). `atTime` is given when a run ends by itself: the
+// audio time of the last step's end. Then Stop is stamped with it so it arrives after the last pulse, and the loops
+// are left to play those pulses out (the transport is about to stop them); they are disposed at the next Play.
+function stopMIDIClock(atTime) {
+  const timed = atTime !== undefined;
+  const ids = new Set([...clockStreams.keys(), ...masterOutputIds()]);
+  for (const [id, s] of [...clockStreams]) {
+    clockStreams.delete(id);
+    if (timed) retiredClockLoops.push(s.loop); else { s.loop.stop(); s.loop.dispose(); }
+  }
+  if (!timed) disposeRetiredClockLoops();
+  const stamp = timed ? Math.max(0, atTime * 1000 + audioPerfOffset) : undefined;
+  for (const id of ids) sendToOutput(id, [0xFC], stamp); // MIDI Stop
 }
 
 // The transport itself holds the pulses while paused, so only the messages are sent here.
@@ -2512,7 +2574,7 @@ function syncMIDIClock() {
     else if (plan.get(id) !== s.interval) {
       s.loop.stop(); s.loop.dispose();
       s.interval = plan.get(id);
-      s.loop = makeClockLoop(id, s.interval);
+      s.loop = makeClockLoop(s);
     }
   }
 }
@@ -2550,15 +2612,30 @@ document.getElementById('midi-out-select').addEventListener('change', e => {
 // For a hardware sequencer (a Korg SQ-1, later an OP-Z) that PPPlayer should start, stop and clock without
 // playing any of its notes. Chosen devices get Start / Clock / Stop / Continue in step with the transport,
 // alongside MIDI OUT. See planClockStreams() for how a device that is chosen twice still gets one clock.
+// Is the saved target `t` the output { id, name }? Same rule as clockOutputFor: the id counts while the name agrees.
+function sameClockTarget(t, id, name) {
+  return t.id === id && (!t.name || !name || t.name === name);
+}
+
+// Keeps the saved targets pointing at the right devices after a scene load or a plug/unplug. A device whose id
+// is still there and whose name still agrees stays as it is. One that is gone is looked up by name, but only if
+// exactly one connected output has that name (matchSavedPort); otherwise it stays "not connected".
 function relinkClockTargets() {
   if (!midiAccess) return;
   const outs = [...midiAccess.outputs.values()];
-  const taken = new Set(clockTargets.map(t => t.id));
+  const claimed = new Set();
+  const open = [];
   for (const t of clockTargets) {
-    const o = midiAccess.outputs.get(t.id);
-    if (o) { if (o.name) t.name = o.name; continue; }
-    const byName = t.name && outs.find(x => x.name === t.name && !taken.has(x.id));
-    if (byName) { taken.add(byName.id); t.id = byName.id; }   // the same device under a new id this session
+    const o = clockOutputFor(t);
+    if (o) { claimed.add(o.id); if (o.name) t.name = o.name; } else open.push(t);
+  }
+  for (const t of open) {
+    const o = t.name ? matchSavedPort(outs, null, t.name) : null;
+    if (!o || claimed.has(o.id)) continue;
+    claimed.add(o.id);
+    const oldId = t.id;
+    t.id = o.id;                       // the same device under a new id
+    rekeyClockStream(oldId, o.id);     // and a stream already running for it follows
   }
   clockTargets = clockTargets.filter((t, i, a) => a.findIndex(u => u.id === t.id) === i);
 }
@@ -2577,14 +2654,23 @@ function clockToLabel() {
 function renderClockTargets() {
   clockToLabel();
   const menu = document.getElementById('clock-to-menu');
+  // A device plugged in or out re-draws the list while it may be open. Focus must survive that: the checkbox that
+  // had it gets it back (or the first one if its row is gone), or Space would fall through to Play.
+  const focusKey = menu.classList.contains('open') && menu.contains(document.activeElement) ? document.activeElement.dataset.rowKey : undefined;
   menu.textContent = '';
   const help = document.createElement('div');
   help.className = 'clock-to-help';
   help.textContent = "These devices start, stop and follow PPPlayer's tempo. Pick them before you press Play.";
   menu.appendChild(help);
+  const note = document.createElement('div');
+  note.className = 'clock-to-note';
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+  note.textContent = 'Max ' + MAX_CLOCK_TARGETS + ' devices. Untick one first.';
+  menu.appendChild(note);
   const live = midiAccess ? [...midiAccess.outputs.values()] : [];
-  const rows = live.map(o => ({ id: o.id, name: o.name || o.id, missing: false }));
-  for (const t of clockTargets) if (!live.some(o => o.id === t.id)) rows.push({ id: t.id, name: t.name || t.id, missing: true });
+  const rows = live.map(o => ({ id: o.id, name: o.name || o.id, missing: false, key: 'on:' + o.id }));
+  for (const t of clockTargets) if (!clockOutputFor(t)) rows.push({ id: t.id, name: t.name || t.id, missing: true, key: 'off:' + t.id });
   if (!rows.length) {
     const none = document.createElement('div');
     none.className = 'clock-to-empty';
@@ -2596,9 +2682,11 @@ function renderClockTargets() {
     row.className = 'clock-to-row' + (r.missing ? ' missing' : '');
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.checked = clockTargets.some(t => t.id === r.id);
+    cb.dataset.rowKey = r.key;
+    cb.checked = clockTargets.some(t => sameClockTarget(t, r.id, r.name));
     cb.addEventListener('change', () => {
-      if (cb.checked && clockTargets.length >= MAX_CLOCK_TARGETS) { cb.checked = false; return; }
+      if (cb.checked && clockTargets.length >= MAX_CLOCK_TARGETS) { cb.checked = false; note.hidden = false; return; }
+      note.hidden = true;
       setClockTarget(r.id, r.name, cb.checked);
     });
     const name = document.createElement('span');
@@ -2606,10 +2694,16 @@ function renderClockTargets() {
     row.append(cb, name);
     menu.appendChild(row);
   }
+  if (focusKey !== undefined) {
+    const boxes = [...menu.querySelectorAll('input')];
+    (boxes.find(b => b.dataset.rowKey === focusKey) || boxes[0] || menu).focus();
+  }
 }
 
 function setClockTarget(id, name, on) {
-  clockTargets = clockTargets.filter(t => t.id !== id);
+  // Unticking removes exactly the entry that row stands for. Ticking a live device replaces any saved entry that
+  // carries the same id (a leftover from a different device that once had that id), so an id is never listed twice.
+  clockTargets = clockTargets.filter(t => on ? t.id !== id : !sameClockTarget(t, id, name));
   if (on) clockTargets.push({ id, name });
   clockToLabel();
   syncMIDIClock(); // unticking mid-play stops that device now; a newly ticked one joins at the next Play
@@ -2643,6 +2737,24 @@ document.getElementById('clock-to-btn').addEventListener('click', () => {
 document.addEventListener('mousedown', e => { if (!e.target.closest('#clock-to-menu, #clock-to-btn')) closeClockMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeClockMenu(true); });
 window.addEventListener('resize', () => closeClockMenu(false));
+// Tabbing out of the list (or clicking into the page) closes it, so aria-expanded never stays "true" behind it.
+// Checked a moment later, once focus has settled. (A window that merely loses focus keeps its activeElement, so
+// the box that had focus still counts as inside and the list stays.)
+function closeClockMenuIfFocusLeft() {
+  setTimeout(() => {
+    const menu = document.getElementById('clock-to-menu');
+    if (!menu.classList.contains('open')) return;
+    const now = document.activeElement;
+    if (now && (menu.contains(now) || now === document.getElementById('clock-to-btn'))) return;
+    closeClockMenu(false);
+  }, 0);
+}
+document.getElementById('clock-to-menu').addEventListener('focusout', closeClockMenuIfFocusLeft);
+document.getElementById('clock-to-btn').addEventListener('focusout', closeClockMenuIfFocusLeft);
+// Keys typed in the list are for the list: Space would otherwise start Play, Delete would remove a step.
+document.getElementById('clock-to-menu').addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.key === 'Backspace' || e.key === 'Delete') e.stopPropagation();
+});
 
 document.getElementById('midi-in-select').addEventListener('change', e => {
   if (midiIn) midiIn.onmidimessage = null;
@@ -4679,6 +4791,7 @@ function renderVolcaMidi() {
   const outSel = document.getElementById('voc-midi-out');
   if (outSel) outSel.addEventListener('change', e => {
     tr.midiOutputId = e.target.value || null;
+    syncMIDIClock();   // while playing, the old output gets Stop; the new one joins at the next Play
     flushTrackHardwareConfig(volcaOpenTi);
     e.target.blur();   // a focused list would let the typed letters of a played note change the MIDI output
   });
@@ -5070,11 +5183,11 @@ async function restoreMidiSettings(midi) {
   relinkClockTargets(); renderClockTargets();
 
   if (midi.outId || midi.outName) {
-    const match = [...midiAccess.outputs.values()].find(o => o.id === midi.outId || o.name === midi.outName);
+    const match = matchSavedPort(midiAccess.outputs.values(), midi.outId, midi.outName);
     if (match) { midiOut = match; document.getElementById('midi-out-select').value = match.id; }
   }
   if (midi.inId || midi.inName) {
-    const match = [...midiAccess.inputs.values()].find(o => o.id === midi.inId || o.name === midi.inName);
+    const match = matchSavedPort(midiAccess.inputs.values(), midi.inId, midi.inName);
     if (match) {
       if (midiIn) midiIn.onmidimessage = null;
       midiIn = match;
@@ -5775,10 +5888,12 @@ function normalizeMidi(raw) {
   const str = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null);
   const targets = [];
   if (Array.isArray(raw.clockTargets)) {
-    for (const t of raw.clockTargets.slice(0, MAX_CLOCK_TARGETS)) {
+    for (const t of raw.clockTargets.slice(0, 1000)) {
+      if (targets.length >= MAX_CLOCK_TARGETS) break;
       if (!isObj(t)) continue;
       const id = str(t.id), name = str(t.name);
       if (!id && !name) continue;
+      if (targets.some(u => u.id === (id || name))) continue;     // each device once
       targets.push({ id: id || name, name: name || id });
     }
   }
