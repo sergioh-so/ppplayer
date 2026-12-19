@@ -3196,6 +3196,7 @@ document.querySelectorAll('[data-steps]').forEach(p => p.addEventListener('click
     if (state.playhead>=state.steps) state.playhead=0;
     if (state.playing) startSequencer(true);
     render();
+    if (volcaOpenTi !== null) renderVolcaStepGrid();   // an open synth editor follows the new length (a track without its own loop)
   };
   if (state.playing) {
     // changing step count instantly would tear down and restart the whole
@@ -4688,8 +4689,8 @@ function renderVolcaStepGrid() {
   panelEl.style.setProperty('--vcols', cols);
   // More than one line: grow the panel's fixed height by the lines it needs, or the piano and its controls drop out
   // of view. Worst case per line (tallest velocity bar), so the size depends on the track's length and nothing a
-  // note does. 196 = what the tab needs besides its lines (measured). In a short window it stops at the window and scrolls.
-  const needH = Math.max(332, 196 + rows * (VOC_VEL_BAR_MAX + 64 + 4));
+  // note does. 197 = what the tab needs besides its lines (measured). In a short window it stops at the window and scrolls.
+  const needH = Math.max(332, 197 + rows * (VOC_VEL_BAR_MAX + 64 + 4));
   panelEl.querySelector('.v-panels').style.height = needH > 332 ? `max(332px, min(${needH}px, calc(100vh - 200px)))` : '';
   // Long notes: a bar along the bottom edge of the cells a note covers. A bar that runs past the end of a line is cut
   // there and picked up again at the start of the next line, with an arrow tip and a notch to say it goes on.
