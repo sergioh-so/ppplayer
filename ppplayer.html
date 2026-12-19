@@ -1591,6 +1591,7 @@ function commitHistory() {
   updateUndoRedoButtons();
 }
 function applyHistorySnapshot(snap) {
+  discardAllHolds();           // the notes a hold points at are replaced below
   flushLongNotes();            // every track object is replaced below: a note with a length is cut here
   state.seqTracks = cloneTracks(snap.seqTracks);
   state.plTracks  = cloneTracks(snap.plTracks);
@@ -2148,6 +2149,7 @@ function finishPlayback(time) {
   Tone.Transport.stop(time);
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
   stopAllRunners();
+  discardAllHolds();
   state.playing  = false;
   state.paused   = false;
   state.playhead = -1;
@@ -2208,6 +2210,7 @@ function populateMIDIInputs() {
     sel.appendChild(opt);
   }
   if (midiIn) midiIn.onmidimessage = null;
+  discardMidiHolds();
   midiIn = prev ? (midiAccess.inputs.get(prev) || null) : null;
   if (midiIn) midiIn.onmidimessage = handleMidiInMessage;
 }
@@ -2253,7 +2256,7 @@ function handleMidiInMessage(e) {
     if (followExternalClock) handleClockPulse(e.timeStamp);
     return;
   }
-  if (liveArmedTi === null) return;
+  if (liveArmedTi === null) { midiHolds.clear(); return; }   // (a note-off that arrives now is ignored, as it always was)
   const tr = state.seqTracks[liveArmedTi];
   if (!tr || !isMidiTrackType(tr)) return;
   const [status, d1, d2] = e.data;
@@ -2266,9 +2269,13 @@ function handleMidiInMessage(e) {
     debugRecord('echoLatency', echoMs);
     debugLogEvent(`note ${d1} in→out`, echoMs);
     flashActivity(liveArmedTi);
-    captureLiveNote(liveArmedTi, d1, d2);
+    const hold = newNoteHold(captureLiveNote(liveArmedTi, d1, d2), e.timeStamp, 'midi');
+    if (hold) midiHolds.set(d1, hold); else midiHolds.delete(d1);
   } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
     if (out) out.send([0x80 | ch, d1, 0]);
+    const hold = midiHolds.get(d1);          // (after the note-off has gone out, so the redraw can not delay it)
+    midiHolds.delete(d1);
+    finishNoteHold(hold, e.timeStamp);
   }
 }
 
@@ -2485,13 +2492,16 @@ function flashActivity(ti) {
 // writes an incoming note into the step grid at the current playhead position,
 // so playing along on an external controller (e.g. an OP-Z) builds the pattern
 // live while the loop repeats, overdub-style — untouched steps are left alone.
+// Returns what it wrote ({ ti, trackRef, si, block, snap }), or null when it wrote nothing (not playing, no
+// playhead yet, not a MIDI track, outside the punch window). The note is always a plain one-step block here;
+// how long the key is then held is added by finishNoteHold() when the key comes up.
 function captureLiveNote(ti, note, velocity) {
-  if (ti === null || !state.playing) return;
+  if (ti === null || !state.playing) return null;
   const si = state.trackPlayheads[ti];
-  if (si == null) return; // this track hasn't ticked yet (e.g. the instant after Play)
+  if (si == null) return null; // this track hasn't ticked yet (e.g. the instant after Play)
   const tr = state.seqTracks[ti];
-  if (!tr || !isMidiTrackType(tr)) return;
-  if (tr.punchEnabled && (si < tr.punchIn || si > tr.punchOut)) return;
+  if (!tr || !isMidiTrackType(tr)) return null;
+  if (tr.punchEnabled && (si < tr.punchIn || si > tr.punchOut)) return null;
   const blockType = midiBlockTypeFor(tr);
   const slideKey  = slideKeyFor(tr);
   if (!state.seqBlocks[ti]) state.seqBlocks[ti] = {};
@@ -2502,6 +2512,51 @@ function captureLiveNote(ti, note, velocity) {
   renderSeqZone();
   if (volcaOpenTi === ti) renderVolcaStepGrid();
   commitHistory();
+  return { ti, trackRef: tr, si, block, snap: history[historyIndex] };
+}
+
+// ── Recording how long a key is held ──────────────────────────────────────
+// A note recorded live is first written as a plain one-step block (above). While its key is down it also has a
+// pending "hold". Only a REAL release ends a hold into a length: a key-up, a mouse-up (or the pointer leaving the
+// key, which is when the piano stops the sound) or a MIDI note-off. Every other way a hold can end (focus lost,
+// Stop, Pause, undo, a scene load, another track armed, a device changed, tempo or step rate changed...) DISCARDS
+// it, so a key-up that never arrived can not turn into a note that sounds on and on. A discarded hold leaves the
+// note as the plain one-step note it was written as.
+//   hold = { ti, trackRef, si, block, note, pressStamp, bpm, clockDiv, snap, source }
+// Where holds live: computer keys on their entry in vocHeldKeys (.hold), the on-screen piano and MIDI IN in
+// the two maps below, each by note. All stamps are event timestamps (e.timeStamp), not "now": the press and the
+// release are measured where the events happened, not after a grid redraw.
+const pianoHolds = new Map();   // note -> hold, while a piano key is held with the mouse
+const midiHolds  = new Map();   // note -> hold, while a note from MIDI IN is held
+function newNoteHold(rec, pressStamp, source) {
+  if (!rec) return null;
+  return { ti: rec.ti, trackRef: rec.trackRef, si: rec.si, block: rec.block, note: rec.block.note, pressStamp,
+           bpm: state.bpm, clockDiv: rec.trackRef.clockDiv || 'x1', snap: rec.snap, source };
+}
+function discardKeyHolds() {                 // computer keys and the on-screen piano
+  pianoHolds.clear();
+  vocHeldKeys.forEach(h => { h.hold = null; });
+}
+function discardMidiHolds() { midiHolds.clear(); }
+function discardAllHolds() { discardKeyHolds(); discardMidiHolds(); }
+// The key came up for real: turn the time it was held into a length. Written only when the note it belongs to is
+// still there (the very same block on the very same track, not turned into a slide step), the tempo and step
+// rate are what they were at the press, and the length is more than one step. The note that was recorded keeps
+// its one undo step: the history entry that recording made is replaced by one that includes the length.
+function finishNoteHold(hold, releaseStamp) {
+  if (!hold) return;
+  const tr = state.seqTracks[hold.ti];
+  if (!tr || tr !== hold.trackRef) return;
+  if (state.bpm !== hold.bpm || (tr.clockDiv || 'x1') !== hold.clockDiv) return;
+  const blk = (state.seqBlocks[hold.ti] || {})[hold.si];
+  if (!blk || blk !== hold.block) return;
+  const slideKey = slideKeyFor(tr);
+  if (slideKey && blk[slideKey]) return;     // a slide / portamento step never sends a note-off: no length
+  const steps = Math.round((releaseStamp - hold.pressStamp) / (trackStepSec(tr) * 1000));
+  const dur = Math.min(steps, effTrackSteps(tr));
+  if (!(dur > 1)) return;                    // a tap (or NaN): stays the plain note it is
+  blk.dur = dur;
+  if (history[historyIndex] === hold.snap) history[historyIndex] = snapshotHistory();   // (if something else was committed meanwhile, undo takes two steps)
 }
 
 // ── Metronome click ───────────────────────────────────────────────────────
@@ -2886,6 +2941,7 @@ document.getElementById('clock-to-menu').addEventListener('keydown', e => {
 
 document.getElementById('midi-in-select').addEventListener('change', e => {
   if (midiIn) midiIn.onmidimessage = null;
+  discardMidiHolds();
   midiIn = e.target.value ? midiAccess.inputs.get(e.target.value) : null;
   if (midiIn) midiIn.onmidimessage = handleMidiInMessage;
 });
@@ -2946,6 +3002,7 @@ function pausePlay() {
   Tone.Transport.pause();
   clatterCancel();
   flushLongNotes();                 // a note with a length would otherwise keep sounding through the pause
+  discardAllHolds();                // a key held now is not timed across a pause
   pauseMIDIClock();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.pauseVideo(); } catch(e){} });
@@ -2973,6 +3030,7 @@ function resumePlay() {
 
 function stopPlay() {
   if (debugMonitorOn) debugLogLine('■ STOP');
+  discardAllHolds();
   panicAllNotes();
   debugSessionStartMs = null;
   stopMIDIClock();
@@ -3005,7 +3063,9 @@ document.addEventListener('keydown', e => {
    BPM
 ═══════════════════════════════════════════════════════════════════════ */
 function setBPM(v) {
+  const was = state.bpm;
   state.bpm = Math.max(40,Math.min(300,Math.round(v)));
+  if (state.bpm !== was) discardAllHolds();      // a key held while the tempo moves is not timed
   document.getElementById('bpm-val').textContent = state.bpm;
   if (audioReady) Tone.Transport.bpm.value = state.bpm;
   if (clatter.node) clatter.node.port.postMessage({ type: 'bpm', bpm: state.bpm });
@@ -3150,6 +3210,7 @@ document.getElementById('btn-remove-seq-track').addEventListener('click', () => 
   if (isClatterTrack(state.seqTracks[ti])) { deleteClatterGroup(); return; }
   const gone = state.seqTracks.pop();
   flushLongNotes(e => e.trackRef === gone);
+  discardAllHolds();
   delete state.seqBlocks[ti];
   if (trackGains[ti]) { trackGains[ti].dispose(); delete trackGains[ti]; }
   if (liveArmedTi === ti) liveArmedTi = null;
@@ -3206,7 +3267,7 @@ document.getElementById('seq-zone').addEventListener('click', e => {
   if (solo)   { const ti=+solo.dataset.seqSolo; state.seqTracks[ti].solo=!state.seqTracks[ti].solo; state.seqTracks.forEach((_,i)=>updateTrackGain(i)); silenceInaudibleLongNotes(); render(); }
   if (photoBtn) { handlePhotoClick(+photoBtn.dataset.photoTi); return; }
   const clkBtn = e.target.closest('[data-clk-ti]');
-  if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; syncMIDIClock(); render(); commitHistory(); return; }
+  if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; discardAllHolds(); syncMIDIClock(); render(); commitHistory(); return; }
   const stepArm   = e.target.closest('[data-steplen-arm]');
   if (stepArm) {
     const ti = +stepArm.dataset.steplenArm;
@@ -3223,6 +3284,7 @@ document.getElementById('seq-zone').addEventListener('click', e => {
     // required) — capturing from an external device is a bonus once MIDI IN
     // is selected, not a precondition for arming at all.
     liveArmedTi = (liveArmedTi === ti) ? null : ti;
+    discardAllHolds();
     // keep the overlay's STEP/LIVE REC mode in sync if it's open on this track
     if (volcaOpenTi === ti) {
       volcaRecMode = (liveArmedTi === ti) ? 'live' : 'step';
@@ -3266,6 +3328,7 @@ function removeSeqTrackAt(ti) {
   if (!state.seqTracks[ti]) return;
   const gone = state.seqTracks[ti];
   flushLongNotes(e => e.trackRef === gone);   // (the registry follows the track object, so no re-numbering is needed)
+  discardAllHolds();
   state.seqTracks.splice(ti, 1);
   const newBlocks = {};
   Object.entries(state.seqBlocks).forEach(([k, v]) => {
@@ -4595,10 +4658,24 @@ function renderVolcaStepGrid() {
   }
 }
 
+// The on-screen piano. The key under the mouse sounds on mouse-down; it stops on mouse-up or when the pointer
+// leaves the key (both fire after a release over the key, so the hold is taken once, by whichever comes first).
+function pianoKeyDown(note, e) {
+  const hold = vocKeyOn(note, e.timeStamp, 'piano');
+  if (hold) pianoHolds.set(note, hold); else pianoHolds.delete(note);
+}
+function pianoKeyUp(note, e) {
+  const hold = pianoHolds.get(note);
+  pianoHolds.delete(note);
+  vocKeyOff(note);
+  finishNoteHold(hold, e.timeStamp);
+}
+
 function renderVolcaKeyboard() {
   const whites = document.getElementById('voc-kb-whites');
   const blacks = document.getElementById('voc-kb-blacks');
   if (!whites || !blacks) return;
+  pianoHolds.clear();           // the keys below are rebuilt: a mouse-up on a key that is gone never arrives
   whites.innerHTML = '';
   blacks.innerHTML = '';
 
@@ -4641,9 +4718,9 @@ function renderVolcaKeyboard() {
         lbl.textContent = midiNoteName(note);
         key.appendChild(lbl);
       }
-      key.addEventListener('mousedown', e => { e.preventDefault(); vocKeyOn(note); key.classList.add('pressed'); });
-      key.addEventListener('mouseup',   () => { vocKeyOff(note); key.classList.remove('pressed'); });
-      key.addEventListener('mouseleave',() => { vocKeyOff(note); key.classList.remove('pressed'); });
+      key.addEventListener('mousedown', e => { e.preventDefault(); pianoKeyDown(note, e); key.classList.add('pressed'); });
+      key.addEventListener('mouseup',   e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
+      key.addEventListener('mouseleave',e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
       whites.appendChild(key);
     });
   });
@@ -4655,9 +4732,9 @@ function renderVolcaKeyboard() {
   topLbl.className = 'voc-wkey-lbl';
   topLbl.textContent = midiNoteName(topC);
   topKey.appendChild(topLbl);
-  topKey.addEventListener('mousedown', e => { e.preventDefault(); vocKeyOn(topC); topKey.classList.add('pressed'); });
-  topKey.addEventListener('mouseup',   () => { vocKeyOff(topC); topKey.classList.remove('pressed'); });
-  topKey.addEventListener('mouseleave',() => { vocKeyOff(topC); topKey.classList.remove('pressed'); });
+  topKey.addEventListener('mousedown', e => { e.preventDefault(); pianoKeyDown(topC, e); topKey.classList.add('pressed'); });
+  topKey.addEventListener('mouseup',   e => { pianoKeyUp(topC, e); topKey.classList.remove('pressed'); });
+  topKey.addEventListener('mouseleave',e => { pianoKeyUp(topC, e); topKey.classList.remove('pressed'); });
   whites.appendChild(topKey);
 
   // Black keys (absolutely positioned)
@@ -4671,9 +4748,9 @@ function renderVolcaKeyboard() {
       const leftPct   = ((oct * 7 + offset) / WK_COUNT) * 100;
       const halfBkPct = (100 / WK_COUNT * 0.6 / 2);
       key.style.left  = `calc(${leftPct.toFixed(2)}% - ${halfBkPct.toFixed(2)}%)`;
-      key.addEventListener('mousedown', e => { e.preventDefault(); vocKeyOn(note); key.classList.add('pressed'); });
-      key.addEventListener('mouseup',   () => { vocKeyOff(note); key.classList.remove('pressed'); });
-      key.addEventListener('mouseleave',() => { vocKeyOff(note); key.classList.remove('pressed'); });
+      key.addEventListener('mousedown', e => { e.preventDefault(); pianoKeyDown(note, e); key.classList.add('pressed'); });
+      key.addEventListener('mouseup',   e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
+      key.addEventListener('mouseleave',e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
       blacks.appendChild(key);
     });
   });
@@ -4682,8 +4759,9 @@ function renderVolcaKeyboard() {
   if (lbl) lbl.textContent = `${midiNoteName(base)}–${midiNoteName(base + 24)}`;
 }
 
-function vocKeyOn(note) {
-  if (volcaOpenTi === null) return;
+// Plays the note and records it. Returns the pending hold when LIVE REC wrote the note (see finishNoteHold).
+function vocKeyOn(note, stamp, source) {
+  if (volcaOpenTi === null) return null;
   const tr       = state.seqTracks[volcaOpenTi];
   const blockType = midiBlockTypeFor(tr);
   const slideKey  = slideKeyFor(tr);
@@ -4694,7 +4772,7 @@ function vocKeyOn(note) {
   flashActivity(volcaOpenTi);
   // The piano is an instrument on the SEQUENCE tab. On SYNTH / MIDI the computer keys only sound the note,
   // so a note played while tweaking a slider never lands in a step the user cannot see.
-  if (!document.getElementById('vpanel-vseq').classList.contains('active')) return;
+  if (!document.getElementById('vpanel-vseq').classList.contains('active')) return null;
 
   if (volcaRecMode === 'step') {
     const si = volcaStepSel;
@@ -4702,14 +4780,17 @@ function vocKeyOn(note) {
     const prev = state.seqBlocks[volcaOpenTi][si];
     const block = { type:blockType, note, velocity: prev ? (prev.velocity ?? 100) : 100 };
     if (slideKey) block[slideKey] = prev ? (prev[slideKey]||false) : false;
+    const prevDur = prev ? cleanNoteDur(prev.dur) : 1;      // re-pitching a step keeps its length, like its velocity
+    if (prevDur > 1 && !(slideKey && block[slideKey])) block.dur = prevDur;
     state.seqBlocks[volcaOpenTi][si] = block;
     volcaStepSel = Math.min(volcaStepSel + 1, Math.min(effTrackSteps(tr), 16) - 1);
     renderVolcaStepGrid();
     renderSeqZone();
     commitHistory();
   } else if (volcaRecMode === 'live') {
-    captureLiveNote(volcaOpenTi, note, 100);
+    return newNoteHold(captureLiveNote(volcaOpenTi, note, 100), stamp, source);
   }
+  return null;
 }
 
 function vocKeyOff(note) {
@@ -5118,17 +5199,23 @@ function isTypingTarget(el) {
 }
 
 function vocOverlayOpen() { return document.getElementById('volca-ov-bg').classList.contains('open') && volcaOpenTi !== null; }
-function vocPressKey(code, note) {
+function vocPressKey(code, note, stamp) {
   const tr  = state.seqTracks[volcaOpenTi];
-  vocHeldKeys.set(code, { note, out: getVolcaOutput(tr.midiOutputId), ch: (tr.midiChannel - 1) & 0xF });
+  const held = { note, out: getVolcaOutput(tr.midiOutputId), ch: (tr.midiChannel - 1) & 0xF, hold: null };
+  vocHeldKeys.set(code, held);
   const keyEl = document.querySelector(`#voc-kb [data-note="${note}"]`);
   if (keyEl) keyEl.classList.add('pressed');
-  vocKeyOn(note);
+  held.hold = vocKeyOn(note, stamp, 'key');
 }
+// Lets go of a key: the sound stops. Any pending hold is DROPPED here, because this runs for every kind of
+// release, including the ones that are not a real key-up (and forEach hands it (code, index, array), so it must
+// never grow a second parameter). Only the keyup handler below turns a hold into a length, after taking it off
+// the entry with vocTakeHold().
 function vocReleaseKey(code) {
   const h = vocHeldKeys.get(code);
   if (!h) return;
   vocHeldKeys.delete(code);
+  h.hold = null;
   // the same note can be held by two keys (after an octave change): let go only when the last one is up
   for (const o of vocHeldKeys.values()) if (o.note === h.note && o.out === h.out && o.ch === h.ch) return;
   try { if (h.out) h.out.send([0x80 | h.ch, h.note, 0]); } catch (err) { /* the device went away: nothing left to release */ }
@@ -5136,7 +5223,13 @@ function vocReleaseKey(code) {
   const keyEl = document.querySelector(`#voc-kb [data-note="${h.note}"]`);
   if (keyEl) keyEl.classList.remove('pressed');
 }
-function vocReleaseAll() { [...vocHeldKeys.keys()].forEach(vocReleaseKey); }
+function vocReleaseAll() { [...vocHeldKeys.keys()].forEach(code => vocReleaseKey(code)); pianoHolds.clear(); }
+function vocTakeHold(code) {
+  const h = vocHeldKeys.get(code);
+  const hold = h ? h.hold : null;
+  if (h) h.hold = null;
+  return hold;
+}
 
 document.addEventListener('keydown', e => {
   if (!vocOverlayOpen()) return;
@@ -5169,8 +5262,8 @@ document.addEventListener('keydown', e => {
     if (semi !== undefined) {
       e.preventDefault(); e.stopPropagation();
       if (e.repeat) return;                                  // holding a key must not retrigger
-      if (vocHeldKeys.has(e.code)) vocReleaseKey(e.code);    // a keyup got lost: let go first, then play again
-      vocPressKey(e.code, (volcaKbOctave + 1) * 12 + semi);
+      if (vocHeldKeys.has(e.code)) vocReleaseKey(e.code);    // a keyup got lost: let go first, then play again (its hold is dropped)
+      vocPressKey(e.code, (volcaKbOctave + 1) * 12 + semi, e.timeStamp);
       return;
     }
   }
@@ -5202,7 +5295,11 @@ document.addEventListener('keydown', e => {
 // keyup must never be filtered: a note that went down has to come up, whatever has focus by then
 document.addEventListener('keyup', e => {
   if (e.key === 'Meta' || e.key === 'Control') { vocReleaseAll(); return; }
-  if (vocHeldKeys.has(e.code)) vocReleaseKey(e.code);
+  if (vocHeldKeys.has(e.code)) {
+    const hold = vocTakeHold(e.code);                       // before the release: "the same note is held by another key" must not skip it
+    vocReleaseKey(e.code);
+    finishNoteHold(hold, e.timeStamp);                      // after it: the note-off has gone out first
+  }
 });
 window.addEventListener('blur', vocReleaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) vocReleaseAll(); });
@@ -5234,6 +5331,7 @@ document.getElementById('voc-btn-step').addEventListener('click', () => {
   // stepping out of live mode disarms this track's external-MIDI-IN capture too —
   // STEP REC and LIVE REC / arm are one concept, not two independent toggles
   if (volcaOpenTi !== null && liveArmedTi === volcaOpenTi) liveArmedTi = null;
+  discardAllHolds();
   renderVolcaStepGrid();
   renderSeqZone();
 });
@@ -5244,6 +5342,7 @@ document.getElementById('voc-btn-live').addEventListener('click', () => {
   // switching to LIVE REC also arms this track for capture from an external
   // MIDI IN device, so you don't have to separately click the ● on the grid
   if (volcaOpenTi !== null) liveArmedTi = volcaOpenTi;
+  discardAllHolds();
   renderVolcaStepGrid();
   renderSeqZone();
 });
@@ -5336,6 +5435,7 @@ async function restoreMidiSettings(midi) {
     if (!match) note('MIDI IN', midiAccess.inputs.values(), midi.inId, midi.inName);
     if (match) {
       if (midiIn) midiIn.onmidimessage = null;
+      discardMidiHolds();
       midiIn = match;
       midiIn.onmidimessage = handleMidiInMessage;
       document.getElementById('midi-in-select').value = match.id;
@@ -6122,6 +6222,7 @@ function resetTransientUi() {
   if (openBlock) closeOverlay();
   if (clatterOvTi !== null) closeClatterOverlay();
   liveArmedTi = null; lenArmedTi = null; copySourceTi = null; selectedStep = null;
+  discardAllHolds();
   pendingActivations = new Set();
   trackCursors = {}; pendingTrackLenChange = {}; appliedLenChangeThisTick = [];
 }
