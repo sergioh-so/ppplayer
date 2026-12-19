@@ -164,10 +164,10 @@
 <!-- ═══════════════════════════════════════════ HERO ═══════════════════════════════════════════ -->
 <section class="sec sec-black hero" id="top">
   <div class="wrap">
-    <div class="eyebrow">Guide · v3.0</div>
+    <div class="eyebrow">Guide · v3.1</div>
     <h1>Play<br>everything.<br>From <span>one grid</span>.</h1>
     <p class="sub">PPPlayer is a browser-based step sequencer with a live streaming playlist built in. This guide walks through every part of it — no jargon, just what to click and why.</p>
-    <div class="meta">12 minute read · No install required · Best in Chrome or Edge</div>
+    <div class="meta">14 minute read · No install required · Best in Chrome or Edge</div>
     <ol class="index">
       <li><a href="#basics"><span class="n">01</span>The basics</a></li>
       <li><a href="#playlist"><span class="n">02</span>Playlist zone</a></li>
@@ -276,7 +276,7 @@
       </div>
       <div class="feat">
         <div class="k">Live Rec</div>
-        <div class="v">Play along in real time — while the transport runs, every note you play (on-screen, computer keyboard, or an external MIDI keyboard picked under MIDI IN) is written into whichever step is currently playing.</div>
+        <div class="v">Play along in real time — while the transport runs, every note you play (on-screen, computer keyboard, or an external MIDI keyboard picked under MIDI IN) is written into whichever step is currently playing. Hold the key and the note lasts as long as you hold it.</div>
       </div>
       <div class="feat">
         <div class="k">Punch</div>
@@ -304,6 +304,34 @@
       <div class="feat">
         <div class="k">MIDI</div>
         <div class="v">Which channel and which output device this track uses, plus MIDI import.</div>
+      </div>
+    </div>
+    <h3>How long a note lasts</h3>
+    <p class="body">A note normally ends inside its own step. In <b>LIVE REC</b>, hold the key longer and the note keeps that length: it sounds on the synth for as long as you held it, and a bar under the step runs across every step it covers. This works from the computer keyboard, the on-screen piano and an external MIDI keyboard, on Volca, 0-Coast and Crave tracks.</p>
+    <div class="feat-grid cols-2">
+      <div class="feat">
+        <div class="k">Whole steps</div>
+        <div class="v">The length is rounded to whole steps of that track, so it follows the track's step rate. A quick tap stays one step and shows no bar. A hold can't be longer than the track's loop.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Next note wins</div>
+        <div class="v">A long note ends where the next note starts. Play a new note into the range of a long one and, from the next pass, the first note stops right before it.</div>
+      </div>
+      <div class="feat">
+        <div class="k">At the loop end</div>
+        <div class="v">The bar stops at the loop's last step, but the note keeps sounding across the wrap and ends at its full length.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Cut at once</div>
+        <div class="v">Mute, solo, Pause, Stop and Undo cut a sounding long note immediately. After Pause it does not pick up again.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Slide &amp; portamento</div>
+        <div class="v">A step marked slide (Volca) or portamento (0-Coast) is never released: it sounds until the next note or until you press Stop. It has no length of its own. Put it before empty steps for a drone.</div>
+      </div>
+      <div class="feat">
+        <div class="k">Only live</div>
+        <div class="v">Length comes from playing. STEP REC does not change it, and you can't drag a bar longer yet. It is saved with the scene.</div>
       </div>
     </div>
     <h3>Two tracks, one synth</h3>
@@ -337,7 +365,7 @@
       </div>
     </div>
     <p class="body" style="margin-top:32px;">The note keys follow the <b>position</b> on the keyboard, not the letter, so a German QWERTZ keyboard plays the same notes as a US one. The letters printed on the on-screen piano are the ones on <i>your</i> keyboard (in Chrome and Edge); the lists above are for a US layout. Hold a key to hold the note. Notes always release — when you let go, switch window, press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>, or close the editor.</p>
-    <p class="body">What a note does depends on the mode: in <b>STEP REC</b> it is written into the selected step and the selection moves on; in <b>LIVE REC</b> it is recorded into the step that is playing. On the SYNTH, CONFIG and MIDI tabs it just sounds, which is handy for tweaking a sound while you play.</p>
+    <p class="body">What a note does depends on the mode: in <b>STEP REC</b> it is written into the selected step and the selection moves on; in <b>LIVE REC</b> it is recorded into the step that is playing, and it lasts as long as you hold the key (see section 05). On the SYNTH, CONFIG and MIDI tabs it just sounds, which is handy for tweaking a sound while you play.</p>
     <p class="note">Prefer the old way? Click <b>⌨ KEYS: PLAY</b> to switch it to <b>⌨ KEYS: STEPS</b>. Then <kbd>Q</kbd>–<kbd>H</kbd> select steps 1–16 and the letters stop playing notes.</p>
   </div>
 </section>
@@ -378,7 +406,7 @@
   <div class="wrap">
     <div class="eyebrow">08 — Syncing External Gear</div>
     <h2>Lock your hardware to PPPlayer's tempo.</h2>
-    <p class="lead">PPPlayer can send MIDI clock to keep outboard gear in time, or follow an external clock instead.</p>
+    <p class="lead">PPPlayer can send MIDI clock to keep outboard gear in time, start and stop other gear with Play and Stop, or follow an external clock instead.</p>
     <ol class="steps">
       <li>Plug in your MIDI interface or synth before opening PPPlayer, so your browser can see it.</li>
       <li>Turn on <b>MIDI OUT</b> in the FX bar — the first time, your browser will ask permission to access MIDI devices.</li>
@@ -386,6 +414,18 @@
       <li>Want PPPlayer to follow your hardware's tempo instead? Pick a device under <b>MIDI IN</b> and turn on <b>EXT SYNC</b> — the small dot beside it lights up whenever clock pulses are coming in. PPPlayer follows the tempo only: you still press Play and Stop in PPPlayer.</li>
     </ol>
     <p class="note">Each VOLCA, 0-COAST and CRAVE track can also be pointed at its own MIDI output on its MIDI tab, if you're running more than one piece of hardware.</p>
+    <h3>Start more gear from PPPlayer</h3>
+    <p class="body">MIDI OUT feeds one device. <b>Clock to</b> adds more: gear that should start when you press Play, stop when you press Stop, and follow your tempo. A step sequencer such as the Korg SQ-1 is the typical case.</p>
+    <ol class="steps">
+      <li>Turn on <b>MIDI OUT</b>. The <b>Clock to</b> button appears next to its dropdown and shows <b>none</b> until you pick something. The MIDI OUT dropdown itself can stay empty.</li>
+      <li>Click <b>Clock to</b> and tick the devices you want, up to eight. Do it before you press Play.</li>
+      <li>Press <b>Play</b>. Each ticked device gets Start and then a steady clock, follows every tempo change, and gets Stop when you stop.</li>
+    </ol>
+    <p class="note">A device you tick while the beat is running joins at the next Play, and one you untick is stopped at once. The choice is saved with the scene. If a saved device is not plugged in when you load, its row stays in the list in grey italics and PPPlayer says it was not found.</p>
+    <p class="note">One device is never started twice. If it is ticked under Clock to, chosen as MIDI OUT and pointed at by a track, it still gets one Start and one clock.</p>
+    <p class="note"><b>Clock rate.</b> MIDI OUT and every Clock to device get standard MIDI clock, 24 pulses per quarter note. Versions before this one sent a quarter of that, so a device you had set up to make up for it now runs four times too fast: set it back to normal. A device that only one track points at still takes its rate from that track's step-rate pills (section 12): ÷4, ÷2, ×1, ×2 and ×4 send 1.5, 3, 6, 12 and 24 pulses per quarter, so only ×4 is true MIDI clock. If a device needs real clock, use MIDI OUT or Clock to.</p>
+    <p class="note"><b>Pause.</b> Pause sends MIDI Stop, and the next Play sends Continue. Some gear ignores Continue and stays stopped. If that happens, press Stop and then Play to start it again from the top.</p>
+    <p class="note"><b>Korg SQ-1.</b> Connect it by USB. According to Korg's MIDI chart it takes Start, Stop and clock over USB only, not over its 5-pin MIDI port, and a cable in its SYNC IN jack takes priority over USB.</p>
   </div>
 </section>
 
@@ -471,7 +511,7 @@
       <div class="feat"><div class="k">Delete</div><div class="v">The <b>✕</b> on a track removes it, and Undo brings it back. Clatter rows have none: the ✕ on the Clatter group header removes all seven rows.</div></div>
       <div class="feat"><div class="k">Copy a pattern</div><div class="v">Click <b>⎘</b> on the track you want to copy from, then click <b>⎘</b> on the track to paste into — this replaces that track's whole pattern.</div></div>
       <div class="feat"><div class="k">Reference photo</div><div class="v">Click <b>📷</b> to attach a photo to a track — handy for remembering a hardware synth's knob positions for that pattern.</div></div>
-      <div class="feat"><div class="k">Step rate</div><div class="v">On VOLCA, 0-COAST, CRAVE and Clatter rows, the <span class="pill-ref">÷4 ÷2 ×1 ×2 ×4</span> pills make that track's steps play slower or faster than everyone else's.</div></div>
+      <div class="feat"><div class="k">Step rate</div><div class="v">On VOLCA, 0-COAST, CRAVE and Clatter rows, the <span class="pill-ref">÷4 ÷2 ×1 ×2 ×4</span> pills make that track's steps play slower or faster than everyone else's. A note's length counts in the track's own steps.</div></div>
       <div class="feat"><div class="k">Clear grid</div><div class="v"><b>✕ Clear grid</b> in the Sequence header empties every step in every track, and keeps the tracks. Undo brings it back.</div></div>
     </div>
   </div>
