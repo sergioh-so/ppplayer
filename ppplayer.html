@@ -1591,6 +1591,7 @@ function commitHistory() {
   updateUndoRedoButtons();
 }
 function applyHistorySnapshot(snap) {
+  flushLongNotes();            // every track object is replaced below: a note with a length is cut here
   state.seqTracks = cloneTracks(snap.seqTracks);
   state.plTracks  = cloneTracks(snap.plTracks);
   state.seqBlocks = cloneBlocks(snap.seqBlocks);
@@ -1690,6 +1691,10 @@ function pasteTrackSequence(fromTi, toTi) {
     Object.entries(srcBlocks).forEach(([step, bl]) => {
       const block = { type: dstBlockType, note: bl.note, velocity: bl.velocity };
       if (dstSlideKey) block[dstSlideKey] = srcSlideKey ? (bl[srcSlideKey] || false) : false;
+      // the length of a note goes along, but never from or onto a slide step (those ignore it: the copy must sound like the original)
+      const slid = (srcSlideKey && bl[srcSlideKey]) || (dstSlideKey && block[dstSlideKey]);
+      const dur = cleanNoteDur(bl.dur);
+      if (dur > 1 && !slid) block.dur = dur;
       newBlocks[step] = block;
     });
   } else {
@@ -1763,6 +1768,93 @@ function effLoopStart(tr) {
   return tr.loopStart ?? 0;
 }
 
+// ── Note length (`dur`) ───────────────────────────────────────────────────
+// A Volca Bass / 0-Coast / Crave note block can carry an optional whole-number `dur`: how many steps of its own
+// track the note lasts. Absent means "as it always was" (the note ends within its own step), and a one-step note
+// is never stored with a `dur`. Slide / portamento steps ignore it (they never send a note-off).
+const NOTE_BLOCK_TYPES = ['volca-note', 'coast-note', 'crave-note'];
+const CLOCK_DIV_STEP = { 'x4': 4, 'x2': 2, 'x1': 1, '2x': 0.5, '4x': 0.25 };   // one step of a track, in global 16ths
+const MAX_NOTE_DUR = 256;
+// One step of a track in seconds: the global 16th times the track's clock division (the same arithmetic as the
+// sub-step offsets in playStep).
+function trackStepSec(tr) {
+  const f = CLOCK_DIV_STEP[tr.clockDiv || 'x1'];
+  return (60 / (state.bpm * 4)) * (typeof f === 'number' ? f : 1);
+}
+// A stored `dur` made safe: a whole number from 2 up, or 1 for anything else (absent, junk, one step).
+function cleanNoteDur(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
+  const n = Math.round(v);
+  return n > 1 ? Math.min(n, MAX_NOTE_DUR) : 1;
+}
+// Is there a note (one this track would play) in this block?
+function isNoteBlock(tr, bl) {
+  return !!bl && bl.type === midiBlockTypeFor(tr) && bl.note != null;
+}
+// How many steps the note at [ti][si] really lasts: its `dur`, cut short by the next note of the same track and by
+// the track length. One serves playback, the main grid and the editor grid, so the three cannot disagree.
+//   wrap: true   (playback) the next note is looked for through the loop wrap, inside the track's loop window
+//   wrap: false  (drawing)  the bar stops at the end of the loop window
+// A note outside its loop window (dimmed on the grid, never played) is only cut by the next note.
+function effectiveNoteSteps(ti, si, { wrap = false } = {}) {
+  const tr = state.seqTracks[ti];
+  const blocks = state.seqBlocks[ti];
+  const bl = blocks && blocks[si];
+  if (!tr || !bl || bl.dur === undefined || !isMidiTrackType(tr) || !isNoteBlock(tr, bl)) return 1;
+  const slideKey = slideKeyFor(tr);
+  if (slideKey && bl[slideKey]) return 1;
+  const len = effTrackSteps(tr), start = effLoopStart(tr);
+  const want = Math.min(cleanNoteDur(bl.dur), len);
+  const inWindow = si >= start && si < start + len;
+  let n = 1;
+  for (; n < want; n++) {
+    let k = si + n;
+    if (inWindow && k >= start + len) {
+      if (!wrap) break;
+      k = start + ((k - start) % len);
+    }
+    if (isNoteBlock(tr, blocks[k])) break;
+  }
+  return n;
+}
+
+// Notes that were sent with a length, until their note-off is due. Note-offs are sent ahead of time with a future
+// timestamp and cannot be taken back, so when a track goes silent (mute, solo, another variant, deleted, paused)
+// the notes still sounding get an immediate note-off from here. The registry is runtime only, never saved.
+// Not covered, on purpose: a live overdub into a range that a long note already covers in the same pass (the new
+// live note and the old note overlap on a monophonic synth), Stop followed by a quick Play (the pre-sent offs
+// still land), two tracks on the same channel, and a tempo change during a long note (the off was timed when the
+// note went out).
+let longNotes = [];   // [{ trackRef, out, ch, note, onPerf, offPerf }] times in performance.now() milliseconds
+function rememberLongNote(trackRef, out, ch, note, onPerf, offPerf) {
+  const now = performance.now();
+  longNotes = longNotes.filter(e => e.offPerf > now);
+  longNotes.push({ trackRef, out, ch, note, onPerf, offPerf });
+}
+// Sends an immediate note-off for every remembered note that matches (all if no test) and is not already over,
+// then forgets it. A note whose note-on has not gone out yet gets its off right behind that note-on.
+function flushLongNotes(match) {
+  const now = performance.now();
+  const keep = [];
+  for (const e of longNotes) {
+    if (e.offPerf <= now) continue;                      // already over by itself
+    if (match && !match(e)) { keep.push(e); continue; }
+    try {
+      const off = [0x80 | e.ch, e.note, 0];
+      if (e.onPerf > now) e.out.send(off, e.onPerf + 1); else e.out.send(off);
+    } catch (err) { /* the device went away: nothing left to release */ }
+  }
+  longNotes = keep;
+}
+// Is this track heard right now (not muted, and not shut out by another track's solo)?
+function trackIsAudible(tr) {
+  return !tr.muted && !(state.seqTracks.some(t => t.solo) && !tr.solo);
+}
+// After a mute / solo / variant change: cut the long notes of every track that has just gone silent.
+function silenceInaudibleLongNotes() {
+  if (longNotes.length) flushLongNotes(e => !trackIsAudible(e.trackRef));
+}
+
 // Actions queued here apply at the top of the next loop pass instead of
 // instantly — used for anything that would otherwise glitch/restart the
 // sequencer mid-phrase (changing step count, switching which variant of an
@@ -1789,6 +1881,7 @@ function activateInstrumentVariant(ti) {
     state.seqTracks.forEach((t,i) => {
       if (t.type === tr.type) { t.muted = (i !== ti); updateTrackGain(i); }
     });
+    silenceInaudibleLongNotes();
     pendingActivations.delete(ti);
     render();
   };
@@ -1886,7 +1979,17 @@ function startSequencer(restart) {
   Tone.Transport.start('+0.05');
 }
 
-function playMidiNote(track, block, time, ti) {
+// Milliseconds a note with a stored length is held beyond today's note-off: (steps - 1) steps of the track.
+// 0 for every note without one (and when the step is unknown).
+function noteHoldMs(track, ti, si) {
+  if (ti === undefined || si === undefined) return 0;
+  const steps = effectiveNoteSteps(ti, si, { wrap: true });
+  return steps > 1 ? (steps - 1) * trackStepSec(track) * 1000 : 0;
+}
+// `si` is the step this note sits on (it is needed to find how long a note with a stored length lasts).
+// The note-off of a note with a length is today's note-off plus (steps - 1) steps of THIS track, so a note
+// without one is sent exactly as before, to the byte and to the millisecond.
+function playMidiNote(track, block, time, ti, si) {
   const stepMs = (60000 / state.bpm) / 4;
   const scheduleFlash = () => {
     if (ti === undefined) return;
@@ -1905,7 +2008,9 @@ function playMidiNote(track, block, time, ti) {
     scheduleFlash();
     if (!block.slide) {
       const gateMs = stepMs * 0.1 + ((track.params.gateTime ?? 64) / 127) * stepMs * 0.85;
-      out.send([0x80 | ch, block.note, 0], perfTime + gateMs);
+      const holdMs = noteHoldMs(track, ti, si);
+      out.send([0x80 | ch, block.note, 0], perfTime + gateMs + holdMs);
+      if (holdMs) rememberLongNote(track, out, ch, block.note, perfTime, perfTime + gateMs + holdMs);
     }
     return;
   }
@@ -1926,7 +2031,9 @@ function playMidiNote(track, block, time, ti) {
     if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note, ch, out });
     scheduleFlash();
     if (!block.portamento) {
-      out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88);
+      const holdMs = noteHoldMs(track, ti, si);
+      out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88 + holdMs);
+      if (holdMs) rememberLongNote(track, out, ch, block.note, perfTime, perfTime + stepMs * 0.88 + holdMs);
     }
     return;
   }
@@ -1940,7 +2047,9 @@ function playMidiNote(track, block, time, ti) {
     out.send([0x90 | ch, block.note, vel], perfTime);
     if (debugMonitorOn) debugLogMidi('SEQ', { note: block.note, ch, out });
     scheduleFlash();
-    out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88);
+    const holdMs = noteHoldMs(track, ti, si);
+    out.send([0x80 | ch, block.note, 0], perfTime + stepMs * 0.88 + holdMs);
+    if (holdMs) rememberLongNote(track, out, ch, block.note, perfTime, perfTime + stepMs * 0.88 + holdMs);
   }
 }
 
@@ -1989,7 +2098,7 @@ function playStep(time,tick) {
         stepMap[ti] = cur.cursor;
         if (audible && blocks[cur.cursor]) {
           if (isClatterTrack(track)) playClatterHit(track, blocks[cur.cursor], time + offsetSec);
-          else playMidiNote(track, blocks[cur.cursor], time + offsetSec, ti);
+          else playMidiNote(track, blocks[cur.cursor], time + offsetSec, ti, cur.cursor);
         }
         advanceTrackCursor(ti, cur);
       };
@@ -2350,6 +2459,7 @@ function withRenderTiming(fn) {
 // two of a fresh play sound "wrong" until it's cleared.
 function panicAllNotes() {
   clatterCancel();                  // drums already queued for the next few ms must not sound after Stop
+  longNotes = [];                   // the CC123 below silences them: nothing left to cut by hand
   const sentTo = new Set();
   state.seqTracks.forEach(tr => {
     if (!isMidiTrackType(tr)) return;
@@ -2835,6 +2945,7 @@ function pausePlay() {
   if (!state.playing) return;
   Tone.Transport.pause();
   clatterCancel();
+  flushLongNotes();                 // a note with a length would otherwise keep sounding through the pause
   pauseMIDIClock();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.pauseVideo(); } catch(e){} });
@@ -3037,7 +3148,8 @@ document.getElementById('btn-remove-seq-track').addEventListener('click', () => 
   if (!state.seqTracks.length) return;
   const ti = state.seqTracks.length-1;
   if (isClatterTrack(state.seqTracks[ti])) { deleteClatterGroup(); return; }
-  state.seqTracks.pop();
+  const gone = state.seqTracks.pop();
+  flushLongNotes(e => e.trackRef === gone);
   delete state.seqBlocks[ti];
   if (trackGains[ti]) { trackGains[ti].dispose(); delete trackGains[ti]; }
   if (liveArmedTi === ti) liveArmedTi = null;
@@ -3074,8 +3186,8 @@ document.getElementById('seq-zone').addEventListener('click', e => {
   if (clOpen) { openClatterOverlay(clOpen.dataset.clatterOpen === 'head' ? (isClatterTrack(state.seqTracks[clatterOvTi]) ? clatterOvTi : clatterIdxs()[0]) : +clOpen.dataset.clatterOpen); return; }
   if (e.target.closest('[data-clatter-toggle]')) { if (state.clatter) state.clatter.collapsed = !state.clatter.collapsed; render(); return; }
   if (e.target.closest('[data-clatter-delete]')) { deleteClatterGroup(); return; }
-  if (e.target.closest('[data-clatter-mute]')) { const ix = clatterIdxs(), to = !ix.every((i) => state.seqTracks[i].muted); ix.forEach((i) => { state.seqTracks[i].muted = to; }); render(); return; }
-  if (e.target.closest('[data-clatter-solo]')) { const ix = clatterIdxs(), to = !ix.every((i) => state.seqTracks[i].solo); ix.forEach((i) => { state.seqTracks[i].solo = to; }); render(); return; }
+  if (e.target.closest('[data-clatter-mute]')) { const ix = clatterIdxs(), to = !ix.every((i) => state.seqTracks[i].muted); ix.forEach((i) => { state.seqTracks[i].muted = to; }); silenceInaudibleLongNotes(); render(); return; }
+  if (e.target.closest('[data-clatter-solo]')) { const ix = clatterIdxs(), to = !ix.every((i) => state.seqTracks[i].solo); ix.forEach((i) => { state.seqTracks[i].solo = to; }); silenceInaudibleLongNotes(); render(); return; }
   if (rename) { const ti=+rename.dataset.seqRename; const v=prompt('Name:',state.seqTracks[ti].name); if(v&&v.trim()){state.seqTracks[ti].name=v.trim().toUpperCase();render();} }
   if (mute) {
     const ti = +mute.dataset.seqMute;
@@ -3087,10 +3199,11 @@ document.getElementById('seq-zone').addEventListener('click', e => {
     } else {
       tr.muted = !tr.muted;
       updateTrackGain(ti);
+      silenceInaudibleLongNotes();
       render();
     }
   }
-  if (solo)   { const ti=+solo.dataset.seqSolo; state.seqTracks[ti].solo=!state.seqTracks[ti].solo; state.seqTracks.forEach((_,i)=>updateTrackGain(i)); render(); }
+  if (solo)   { const ti=+solo.dataset.seqSolo; state.seqTracks[ti].solo=!state.seqTracks[ti].solo; state.seqTracks.forEach((_,i)=>updateTrackGain(i)); silenceInaudibleLongNotes(); render(); }
   if (photoBtn) { handlePhotoClick(+photoBtn.dataset.photoTi); return; }
   const clkBtn = e.target.closest('[data-clk-ti]');
   if (clkBtn) { state.seqTracks[+clkBtn.dataset.clkTi].clockDiv = clkBtn.dataset.clkVal; syncMIDIClock(); render(); commitHistory(); return; }
@@ -3151,6 +3264,8 @@ function deleteSeqTrack(ti) {
 // Takes one track out and re-numbers everything that points at tracks after it (no redraw, no history step).
 function removeSeqTrackAt(ti) {
   if (!state.seqTracks[ti]) return;
+  const gone = state.seqTracks[ti];
+  flushLongNotes(e => e.trackRef === gone);   // (the registry follows the track object, so no re-numbering is needed)
   state.seqTracks.splice(ti, 1);
   const newBlocks = {};
   Object.entries(state.seqBlocks).forEach(([k, v]) => {
@@ -5907,6 +6022,11 @@ function normalizeBlocks(raw, trackCount) {
       for (const [k, d] of [['note', 60], ['velocity', 100]]) {
         if (!(k in b)) continue;
         if (typeof b[k] === 'number' && isFinite(b[k])) b[k] = clampInt(b[k], 0, 127, d); else delete b[k];
+      }
+      // `dur` (note length in steps) belongs on a note block only, as a whole number from 2 up; anything else goes
+      if ('dur' in b) {
+        const d = NOTE_BLOCK_TYPES.includes(b.type) ? cleanNoteDur(b.dur) : 1;
+        if (d > 1) b.dur = d; else delete b.dur;
       }
       out[t][s] = b;
     }
