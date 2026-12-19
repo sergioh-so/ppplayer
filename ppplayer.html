@@ -847,6 +847,9 @@
       background: var(--acc); pointer-events: none;
     }
     .voc-step-unit.vbar-held .voc-step-cell { background: color-mix(in srgb, var(--acc) 9%, var(--surface-2)); }
+    /* Where the track is right now: every step, filled or empty, so a live recording can see the beat coming.
+       After the vbar-held tint on purpose (same weight), so the marker wins on a step inside a long note. */
+    .voc-step-unit.now .voc-step-cell { background: color-mix(in srgb, var(--acc) 24%, var(--surface-2)); box-shadow: inset 0 0 0 2px var(--acc); }
     .voc-step-unit.vbar-cont { overflow: visible; }
     .voc-step-unit.vbar-cont::after { right: -4px; }
     .voc-step-unit.vbar-more::after { clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 0 100%); }
@@ -3923,7 +3926,7 @@ document.getElementById('btn-preview').addEventListener('click',async()=>{
 /* ═══════════════════════════════════════════════════════════════════════
    RENDER
 ═══════════════════════════════════════════════════════════════════════ */
-function render() { renderPlZone(); renderSeqZone(); }
+function render() { renderPlZone(); renderSeqZone(); updateVolcaOverlayPlayhead(); }   // the last one: Stop clears the marker in an open editor
 
 // Track type must match on both ends of a drag — dragging a MIDI note onto
 // an audio track's step (or vice versa) would silently produce a block the
@@ -4328,11 +4331,15 @@ function updatePlayheadCells() {
     el.classList.toggle('playhead', isPlay && el.classList.contains('filled'));
   });
 }
+// The editor grid marks the step the track is on, filled or empty (class `now`). It stays on the step while paused
+// and goes when playback stops (trackPlayheads is cleared then).
 function updateVolcaOverlayPlayhead() {
   if (volcaOpenTi === null) return;
+  // The playing/paused guard matters: a tick's timeout can still be pending when Stop clears trackPlayheads, and
+  // it fills the map again a moment later.
+  const at = (state.playing || state.paused) ? state.trackPlayheads[volcaOpenTi] : undefined;
   document.querySelectorAll('.voc-step-unit[data-step]').forEach(el => {
-    const isPlay = parseInt(el.dataset.step, 10) === state.trackPlayheads[volcaOpenTi] && state.playing;
-    el.classList.toggle('playing', isPlay && el.classList.contains('has-note'));
+    el.classList.toggle('now', parseInt(el.dataset.step, 10) === at);
   });
 }
 
@@ -4661,14 +4668,14 @@ function renderVolcaStepGrid() {
       const bl     = blocks[s];
       const vel    = bl ? (bl.velocity ?? 100) : 0;
       const isSel  = volcaRecMode === 'step' && volcaStepSel === s;
-      const isPlay = state.trackPlayheads[volcaOpenTi] === s && state.playing && !!bl;
+      const isNow  = (state.playing || state.paused) && state.trackPlayheads[volcaOpenTi] === s;
       const inPunchRange = tr.punchEnabled && s >= tr.punchIn && s <= tr.punchOut;
 
       const unit = document.createElement('div');
       const inBar = bars.head.has(s) || bars.held.has(s);
       const barMore = bars.cont.has(s) && s % 8 === 7 && s + 1 < steps;       // goes on in the next row
       const barFrom = bars.held.has(s) && s % 8 === 0 && s > 0 && bars.cont.has(s - 1);   // comes from the row above
-      unit.className = 'voc-step-unit' + (bl?' has-note':'') + (isSel?' selected':'') + (isPlay?' playing':'')
+      unit.className = 'voc-step-unit' + (bl?' has-note':'') + (isSel?' selected':'') + (isNow?' now':'')
         + (inPunchRange?' punch-range':'') + (punchMarkStage>0?' punch-marking':'')
         + (inBar?' vbar':'') + (bars.held.has(s)?' vbar-held':'')
         + (bars.cont.has(s) && !barMore ? ' vbar-cont' : '') + (barMore?' vbar-more':'') + (barFrom?' vbar-from':'');
