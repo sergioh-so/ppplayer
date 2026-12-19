@@ -1803,9 +1803,9 @@ const CLOCK_DIV_STEP = { 'x4': 4, 'x2': 2, 'x1': 1, '2x': 0.5, '4x': 0.25 };   /
 const MAX_NOTE_DUR = 256;
 // One step of a track in seconds: the global 16th times the track's clock division (the same arithmetic as the
 // sub-step offsets in playStep).
-function trackStepSec(tr) {
+function trackStepSec(tr, bpm = state.bpm) {
   const f = CLOCK_DIV_STEP[tr.clockDiv || 'x1'];
-  return (60 / (state.bpm * 4)) * (typeof f === 'number' ? f : 1);
+  return (60 / (bpm * 4)) * (typeof f === 'number' ? f : 1);
 }
 // A stored `dur` made safe: a whole number from 2 up, or 1 for anything else (absent, junk, one step).
 function cleanNoteDur(v) {
@@ -1863,12 +1863,22 @@ function noteBars(ti, shown) {
 }
 
 // Notes that were sent with a length, until their note-off is due. Note-offs are sent ahead of time with a future
-// timestamp and cannot be taken back, so when a track goes silent (mute, solo, another variant, deleted, paused)
-// the notes still sounding get an immediate note-off from here. The registry is runtime only, never saved.
-// Not covered, on purpose: a live overdub into a range that a long note already covers in the same pass (the new
-// live note and the old note overlap on a monophonic synth), Stop followed by a quick Play (the pre-sent offs
-// still land), two tracks on the same channel, and a tempo change during a long note (the off was timed when the
-// note went out).
+// timestamp and cannot be taken back, so when a track goes silent the notes still sounding get an immediate
+// note-off from here. The registry is runtime only, never saved. Where it is flushed (a note-off for every note
+// still sounding) or cleared:
+//   flushed:  mute, solo, switching the instrument variant, Clatter mute / solo (they can silence a MIDI track by
+//             solo), deleting a track (removeSeqTrackAt and the "remove last track" button), Pause, undo / redo
+//   cleared:  panicAllNotes (CC123 does the silencing): every Stop and every Play, and so a scene load while the
+//             transport runs or is paused (it stops first). After a run that ends by itself, and for a scene load
+//             with the transport stopped, the entries are not flushed: those notes end by their own note-off.
+// Entries are dropped once their note-off is due.
+// Not covered, on purpose:
+//   - a live overdub into a range that a long note already covers in the same pass (the new live note and the old
+//     note overlap on a monophonic synth)
+//   - Stop followed by a quick Play, and mute followed by unmute within the old note's remaining length: the
+//     flushed note's ORIGINAL pre-sent note-off is still queued and lands later, so it can cut a new note of the
+//     same pitch that starts before then (rare)
+//   - two tracks on the same channel, and a tempo change during a long note (the off was timed when the note went out)
 let longNotes = [];   // [{ trackRef, out, ch, note, onPerf, offPerf }] times in performance.now() milliseconds
 function rememberLongNote(trackRef, out, ch, note, onPerf, offPerf) {
   const now = performance.now();
@@ -2276,7 +2286,7 @@ function handleClockPulse(timeStampMs) {
       clockTracker.smoothedBpm = clockTracker.smoothedBpm <= 0
         ? bpm
         : clockTracker.smoothedBpm * MIDI_CLOCK_SMOOTHING + bpm * (1 - MIDI_CLOCK_SMOOTHING);
-      setBPM(Math.round(clockTracker.smoothedBpm));
+      setBPM(Math.round(clockTracker.smoothedBpm), { fromClock: true });
     }
   }
   clockTracker.lastPulseMs = timeStampMs;
@@ -2583,19 +2593,30 @@ function discardKeyHolds() {                 // computer keys and the on-screen 
 function discardMidiHolds() { midiHolds.clear(); }
 function discardAllHolds() { discardKeyHolds(); discardMidiHolds(); }
 // The key came up for real: turn the time it was held into a length. Written only when the note it belongs to is
-// still there (the very same block on the very same track, not turned into a slide step), the tempo and step
-// rate are what they were at the press, and the length is more than one step. The note that was recorded keeps
-// its one undo step: the history entry that recording made is replaced by one that includes the length.
+// still there (the very same block on the very same track, not turned into a slide step), the step rate is what it
+// was at the press, the tempo is what it was at the press (see below), and the length is more than one step.
+// The note that was recorded keeps its one undo step: the history entry that recording made is replaced by one that
+// includes the length. Known edge: if another commit lands during the hold (A down, S down, S up, A up), A's entry
+// is not the top of the history any more, so it is not amended. The state keeps A's length, but undo takes both
+// notes away and redo brings A back without its length. The behaviour is left as it is.
+//
+// The tempo: while the app follows an external clock (EXT SYNC) the rounded tempo moves by a BPM or two all the
+// time, so a difference of up to 5 percent between press and release is allowed then. Otherwise (and for any
+// bigger move) it must be exactly the tempo of the press, as a tempo changed by hand discards the hold anyway.
+// The length is worked out with the mean of the press and the release tempo: the tempo moved during the hold, so
+// neither end is right and the mean is the better estimate of the tempo over the held time. With a steady tempo
+// the two are equal and this is exactly the arithmetic of a plain press tempo.
 function finishNoteHold(hold, releaseStamp) {
   if (!hold) return;
   const tr = state.seqTracks[hold.ti];
   if (!tr || tr !== hold.trackRef) return;
-  if (state.bpm !== hold.bpm || (tr.clockDiv || 'x1') !== hold.clockDiv) return;
+  if ((tr.clockDiv || 'x1') !== hold.clockDiv) return;
+  if (state.bpm !== hold.bpm && !(followExternalClock && Math.abs(state.bpm - hold.bpm) <= hold.bpm * 0.05)) return;
   const blk = (state.seqBlocks[hold.ti] || {})[hold.si];
   if (!blk || blk !== hold.block) return;
   const slideKey = slideKeyFor(tr);
   if (slideKey && blk[slideKey]) return;     // a slide / portamento step never sends a note-off: no length
-  const steps = Math.round((releaseStamp - hold.pressStamp) / (trackStepSec(tr) * 1000));
+  const steps = Math.round((releaseStamp - hold.pressStamp) / (trackStepSec(tr, (hold.bpm + state.bpm) / 2) * 1000));
   const dur = Math.min(steps, effTrackSteps(tr));
   if (!(dur > 1)) return;                    // a tap (or NaN): stays the plain note it is
   blk.dur = dur;
@@ -3107,10 +3128,13 @@ document.addEventListener('keydown', e => {
 /* ═══════════════════════════════════════════════════════════════════════
    BPM
 ═══════════════════════════════════════════════════════════════════════ */
-function setBPM(v) {
+// `fromClock` is set by the external-clock follower only (handleClockPulse). A tempo changed by hand (typed, arrows,
+// wheel, drag) discards any key hold in progress (a scene load does the same in resetTransientUi); the follower
+// moves the rounded tempo by a BPM or two all the time and must not (finishNoteHold allows for that while following).
+function setBPM(v, { fromClock = false } = {}) {
   const was = state.bpm;
   state.bpm = Math.max(40,Math.min(300,Math.round(v)));
-  if (state.bpm !== was) discardAllHolds();      // a key held while the tempo moves is not timed
+  if (state.bpm !== was && !fromClock) discardAllHolds();      // a key held while the tempo is changed by hand is not timed
   document.getElementById('bpm-val').textContent = state.bpm;
   if (audioReady) Tone.Transport.bpm.value = state.bpm;
   if (clatter.node) clatter.node.port.postMessage({ type: 'bpm', bpm: state.bpm });
@@ -4131,9 +4155,6 @@ function renderSeqZone() {
           cell.style.setProperty('--acc-border', accentBorder);
         }
         if (bl) {
-          cell.style.setProperty('--acc', accentHex);
-          cell.style.setProperty('--acc-bg', accentAlpha);
-          cell.style.setProperty('--acc-border', accentBorder);
           const indicator = isCrave ? '' : isCoast ? (bl.portamento?'<div class="vg-slide">P</div>':'') : (bl.slide?'<div class="vg-slide">~</div>':'');
           cell.innerHTML = `<div class="vg-note" style="color:${accentHex}">${midiNoteName(bl.note)}</div>${indicator}`;
         }
