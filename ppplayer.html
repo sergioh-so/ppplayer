@@ -823,6 +823,12 @@
       border: none; border-radius: 0; overflow: hidden;
       cursor: pointer; transition: border-color 0.1s;
     }
+    /* More than 8 steps: every cell has the same fixed width, on any row, and the panel grows to hold up to 24 on one
+       line (renderVolcaStepGrid sets --vpw, the panel width, and --vcols, the cells on a full line). In a window
+       narrower than the panel all cells shrink by the same amount, down to a floor. min-width: 0 is needed: the 40px
+       above would otherwise stop the shrinking. 36px = the section's side padding, 4px = the gap. */
+    .voc-step-row.fixed { --vcw: max(30px, min(44px, calc((min(var(--vpw), 96vw) - 36px - (var(--vcols) - 1) * 4px) / var(--vcols)))); }
+    .voc-step-row.fixed .voc-step-unit { flex: 0 0 var(--vcw); min-width: 0; }
     .voc-step-unit:hover { border-color: var(--border-3); }
     .voc-step-unit.has-note { border-color: var(--acc); }
     .voc-step-unit.selected { outline: 2px solid var(--acc); outline-offset: 1px; }
@@ -1279,8 +1285,7 @@
           <span class="voc-rec-hint" id="voc-rec-hint">Select a step, then play a note below</span>
         </div>
         <div class="voc-step-section">
-          <div class="voc-step-row" id="voc-row-0"></div>
-          <div class="voc-step-row" id="voc-row-1"></div>
+          <div id="voc-steps"></div>
         </div>
         <div class="voc-kb-section">
           <div class="voc-kb" id="voc-kb">
@@ -1851,11 +1856,12 @@ function effectiveNoteSteps(ti, si, { wrap = false } = {}) {
 //   head: steps whose note holds on past its own step    held: empty steps a bar runs over
 //   cont: steps whose bar goes on into the NEXT step
 // A bar stops where effectiveNoteSteps() says (next note, end of the loop window), and at the last step drawn.
-function noteBars(ti, shown) {
+// `shown` is the first step NOT drawn; `from` the first step drawn (a note before it is never played, so no bar).
+function noteBars(ti, shown, from = 0) {
   const head = new Set(), held = new Set(), cont = new Set();
   for (const k of Object.keys(state.seqBlocks[ti] || {})) {
     const s0 = Number(k);
-    if (!(s0 >= 0 && s0 < shown)) continue;
+    if (!(s0 >= from && s0 < shown)) continue;
     const n = effectiveNoteSteps(ti, s0, { wrap: false });
     if (n < 2) continue;
     head.add(s0);
@@ -2019,7 +2025,10 @@ function startSequencer(restart) {
       // A queued per-track length change just landed — re-render (so any
       // "queued" indicator clears) and commit it to undo/redo history now
       // that it's actually applied, not when it was merely requested.
-      if (justApplied.length) { render(); commitHistory(); }
+      if (justApplied.length) {
+        render(); commitHistory();
+        if (volcaOpenTi !== null && justApplied.some(x => Number(x) === volcaOpenTi)) renderVolcaStepGrid();   // an open editor shows the new loop
+      }
     }, delay);
     if (globalStep===state.steps-1) {
       loopPassCount++;
@@ -4532,6 +4541,14 @@ function playSpotify(ti,uri,onEnd) {
 const VOC_NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const VOC_STEP_KEYS  = ['q','w','e','r','t','y','u','i','o','p','a','s','d','f','g','h'];
 const VOC_VEL_BAR_MAX = 50; // px — max height of the per-step velocity bar in the overlay's SEQUENCE tab
+const VOC_STEPS_PER_ROW = 24;   // steps on one line of the editor grid; more go on a second line
+const VOC_CELL_W = 44;          // px — width of every step cell once there are more than 8 steps
+const VOC_PANEL_W = 880;        // px — the editor panel's normal width (.volca-panel)
+// The steps the editor grid shows: the track's loop, `len` steps from the loop start (all absolute step numbers).
+function volcaWindow(tr) {
+  const first = effLoopStart(tr), len = Math.max(1, effTrackSteps(tr));
+  return { first, len, last: first + len - 1 };
+}
 const VOC_BK_OFFSETS = { 1:0.65, 3:1.65, 6:3.65, 8:4.65, 10:5.65 };
 // Starting values of each hardware track type. Used when a track is added AND
 // when a scene file is loaded, so a loaded track can never lack a value.
@@ -4654,17 +4671,37 @@ function renderVolcaStepGrid() {
   const slideTitleOn  = isCoast ? 'Portamento ON — click to toggle' : 'Slide ON — click to toggle';
   const slideTitleOff = isCoast ? 'Portamento OFF — click to toggle' : 'Slide OFF — click to toggle';
   const blocks = state.seqBlocks[volcaOpenTi] || {};
-  const steps  = Math.min(effTrackSteps(tr), 16);
-  // Long notes: a bar along the bottom edge of the cells a note covers. This grid is two rows of eight, so a bar
-  // that crosses from step 8 to step 9 is cut at the row end and picked up again at the start of the next row,
-  // with an arrow tip and a notch to say it goes on. (This grid counts from step 1 whatever the loop start is.)
-  const bars = noteBars(volcaOpenTi, steps);
+  // The grid shows the track's whole loop and nothing else: `len` steps from the loop start. Step numbers stay
+  // absolute (data-step, the selection, punch, the playhead), so a loop that starts at step 5 shows steps 5 to 5+len-1.
+  const { first, len, last } = volcaWindow(tr);
+  if (volcaStepSel < first || volcaStepSel > last) volcaStepSel = Math.min(Math.max(volcaStepSel, first), last);
+  // Up to VOC_STEPS_PER_ROW steps sit on one line, more go on a second one. Past 8 steps every cell has the same
+  // fixed width; the panel is made as wide as that needs (never narrower than its normal width).
+  const perRow = VOC_STEPS_PER_ROW;
+  const rows   = Math.ceil(len / perRow);
+  const fixed  = len > 8;
+  const cols   = Math.min(len, perRow);
+  const panelEl = document.querySelector('#volca-ov-bg .overlay-panel');
+  const panelW  = fixed ? Math.max(VOC_PANEL_W, cols * VOC_CELL_W + (cols - 1) * 4 + 36) : VOC_PANEL_W;
+  panelEl.style.width = fixed && panelW > VOC_PANEL_W ? panelW + 'px' : '';
+  panelEl.style.setProperty('--vpw', panelW + 'px');
+  panelEl.style.setProperty('--vcols', cols);
+  // More than one line: grow the panel's fixed height by the lines it needs, or the piano and its controls drop out
+  // of view. Worst case per line (tallest velocity bar), so the size depends on the track's length and nothing a
+  // note does. 196 = what the tab needs besides its lines (measured). In a short window it stops at the window and scrolls.
+  const needH = Math.max(332, 196 + rows * (VOC_VEL_BAR_MAX + 64 + 4));
+  panelEl.querySelector('.v-panels').style.height = needH > 332 ? `max(332px, min(${needH}px, calc(100vh - 200px)))` : '';
+  // Long notes: a bar along the bottom edge of the cells a note covers. A bar that runs past the end of a line is cut
+  // there and picked up again at the start of the next line, with an arrow tip and a notch to say it goes on.
+  const bars = noteBars(volcaOpenTi, last + 1, first);
 
-  [0, 1].forEach(rowIdx => {
-    const rowEl = document.getElementById('voc-row-' + rowIdx);
-    if (!rowEl) return;
-    rowEl.innerHTML = '';
-    for (let s = rowIdx * 8; s < rowIdx * 8 + 8 && s < steps; s++) {
+  const stepsEl = document.getElementById('voc-steps');
+  stepsEl.innerHTML = '';
+  Array.from({ length: rows }, (_, i) => i).forEach(rowIdx => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'voc-step-row' + (fixed ? ' fixed' : '');
+    stepsEl.appendChild(rowEl);
+    for (let s = first + rowIdx * perRow; s < first + Math.min(len, (rowIdx + 1) * perRow); s++) {
       const bl     = blocks[s];
       const vel    = bl ? (bl.velocity ?? 100) : 0;
       const isSel  = volcaRecMode === 'step' && volcaStepSel === s;
@@ -4673,8 +4710,8 @@ function renderVolcaStepGrid() {
 
       const unit = document.createElement('div');
       const inBar = bars.head.has(s) || bars.held.has(s);
-      const barMore = bars.cont.has(s) && s % 8 === 7 && s + 1 < steps;       // goes on in the next row
-      const barFrom = bars.held.has(s) && s % 8 === 0 && s > 0 && bars.cont.has(s - 1);   // comes from the row above
+      const barMore = bars.cont.has(s) && (s - first) % perRow === perRow - 1 && s < last;      // goes on in the next row
+      const barFrom = bars.held.has(s) && (s - first) % perRow === 0 && s > first && bars.cont.has(s - 1);   // comes from the row above
       unit.className = 'voc-step-unit' + (bl?' has-note':'') + (isSel?' selected':'') + (isNow?' now':'')
         + (inPunchRange?' punch-range':'') + (punchMarkStage>0?' punch-marking':'')
         + (inBar?' vbar':'') + (bars.held.has(s)?' vbar-held':'')
@@ -4875,7 +4912,7 @@ function vocKeyOn(note, stamp, source) {
     const prevDur = prev ? cleanNoteDur(prev.dur) : 1;      // re-pitching a step keeps its length, like its velocity
     if (prevDur > 1 && !(slideKey && block[slideKey])) block.dur = prevDur;
     state.seqBlocks[volcaOpenTi][si] = block;
-    volcaStepSel = Math.min(volcaStepSel + 1, Math.min(effTrackSteps(tr), 16) - 1);
+    volcaStepSel = Math.min(volcaStepSel + 1, volcaWindow(tr).last);
     renderVolcaStepGrid();
     renderSeqZone();
     commitHistory();
@@ -5331,7 +5368,7 @@ document.addEventListener('keydown', e => {
   if (isTypingTarget(e.target)) return;
   const tr = state.seqTracks[volcaOpenTi];
   if (!tr) return;
-  const maxStep = Math.min(effTrackSteps(tr), 16);
+  const { first: firstStep, last: lastStep } = volcaWindow(tr);
 
   if (e.code === 'Space') {                                  // the overlay covers the transport, so Space runs it from here
     e.preventDefault(); e.stopPropagation();
@@ -5363,13 +5400,13 @@ document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;                  // a focused slider keeps its own arrows, Delete, letters
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault(); e.stopPropagation();
-    volcaStepSel = Math.max(0, Math.min(maxStep - 1, volcaStepSel + (e.key === 'ArrowRight' ? 1 : -1)));
+    volcaStepSel = Math.max(firstStep, Math.min(lastStep, volcaStepSel + (e.key === 'ArrowRight' ? 1 : -1)));
     renderVolcaStepGrid();
     return;
   }
   if (volcaKeysMode === 'steps') {
     const ki = VOC_STEP_KEYS.indexOf(e.key.toLowerCase());
-    if (ki !== -1 && ki < maxStep) {
+    if (ki !== -1 && ki >= firstStep && ki <= lastStep) {   // the letters are absolute steps 1-16; only those in view
       e.preventDefault(); e.stopPropagation();
       volcaStepSel = ki;
       renderVolcaStepGrid();
