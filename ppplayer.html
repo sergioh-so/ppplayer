@@ -773,6 +773,18 @@
     .voc-grid-step.vg-group { border-left-color: var(--border-2); }
     .voc-grid-step.vg-filled { background: var(--acc-bg, rgba(245,158,11,0.08)); border-color: var(--acc-border, rgba(245,158,11,0.25)); }
     .voc-grid-step.vg-filled.vg-playing { background: var(--acc, #f59e0b); }
+    /* A note held for more than one step (see noteBars): the bar sits on the bottom edge of the note's cell and of
+       every cell it covers; a covered empty cell takes the tint of a filled one. vg-cont cells let their bar run
+       3px over the gap into the next cell, so the bar reads as one piece. */
+    .voc-grid-step.vg-long::after, .voc-grid-step.vg-held::after {
+      content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+      background: var(--acc, #f59e0b); pointer-events: none;
+    }
+    .voc-grid-step.vg-held { background: var(--acc-bg, rgba(245,158,11,0.08)); }
+    .voc-grid-step.vg-held.drag-over { background: rgba(91,91,214,0.22); }   /* a covered cell still shows where a drop would land */
+    .voc-grid-step.vg-cont { overflow: visible; }
+    .voc-grid-step.vg-cont::after { right: -3px; }
+    .voc-grid-step.vg-long.vg-playing::after { background: rgba(0,0,0,0.4); }
     .vg-note { font-size: 10px; font-weight: 700; color: #f59e0b; letter-spacing: 0.04em; }
     .vg-slide { font-size: 9px; color: rgba(245,158,11,0.55); }
     .volca-midi-badge {
@@ -826,6 +838,19 @@
     }
     .voc-step-cell.has-note { background: var(--surface-3); cursor: grab; }
     .voc-step-cell.has-note:active { cursor: grabbing; }
+    /* Long notes in the editor grid (see noteBars): a bar on the bottom edge of the cell, over the gap to the next
+       cell, and cut at the end of a row with an arrow tip (vbar-more) and a notch where the next row takes it up
+       (vbar-from). It never takes a click (pointer-events: none). */
+    .voc-step-unit.vbar { position: relative; }
+    .voc-step-unit.vbar::after {
+      content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px;
+      background: var(--acc); pointer-events: none;
+    }
+    .voc-step-unit.vbar-held .voc-step-cell { background: color-mix(in srgb, var(--acc) 9%, var(--surface-2)); }
+    .voc-step-unit.vbar-cont { overflow: visible; }
+    .voc-step-unit.vbar-cont::after { right: -4px; }
+    .voc-step-unit.vbar-more::after { clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 0 100%); }
+    .voc-step-unit.vbar-from::after { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 6px 50%); }
     .voc-step-note { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
     .voc-slide-dot {
       font-size: 13px; cursor: pointer; line-height: 1; padding: 0 3px; border-radius: 0;
@@ -1819,6 +1844,24 @@ function effectiveNoteSteps(ti, si, { wrap = false } = {}) {
   return n;
 }
 
+// Which cells of a MIDI track the long notes cover, for drawing. `shown` is how many steps are drawn.
+//   head: steps whose note holds on past its own step    held: empty steps a bar runs over
+//   cont: steps whose bar goes on into the NEXT step
+// A bar stops where effectiveNoteSteps() says (next note, end of the loop window), and at the last step drawn.
+function noteBars(ti, shown) {
+  const head = new Set(), held = new Set(), cont = new Set();
+  for (const k of Object.keys(state.seqBlocks[ti] || {})) {
+    const s0 = Number(k);
+    if (!(s0 >= 0 && s0 < shown)) continue;
+    const n = effectiveNoteSteps(ti, s0, { wrap: false });
+    if (n < 2) continue;
+    head.add(s0);
+    for (let j = 1; j < n && s0 + j < shown; j++) held.add(s0 + j);
+    for (let j = 0; j < n - 1 && s0 + j + 1 < shown; j++) cont.add(s0 + j);
+  }
+  return { head, held, cont };
+}
+
 // Notes that were sent with a length, until their note-off is due. Note-offs are sent ahead of time with a future
 // timestamp and cannot be taken back, so when a track goes silent (mute, solo, another variant, deleted, paused)
 // the notes still sounding get an immediate note-off from here. The registry is runtime only, never saved.
@@ -2557,6 +2600,8 @@ function finishNoteHold(hold, releaseStamp) {
   if (!(dur > 1)) return;                    // a tap (or NaN): stays the plain note it is
   blk.dur = dur;
   if (history[historyIndex] === hold.snap) history[historyIndex] = snapshotHistory();   // (if something else was committed meanwhile, undo takes two steps)
+  renderSeqZone();                           // only a note that got longer needs its bar drawn
+  if (volcaOpenTi === hold.ti) renderVolcaStepGrid();
 }
 
 // ── Metronome click ───────────────────────────────────────────────────────
@@ -4068,13 +4113,23 @@ function renderSeqZone() {
           return `<button class="clk-pill" data-clk-ti="${ti}" data-clk-val="${v}" ${active?`style="border-color:${accentHex};color:${accentHex};background:${accentHex}20"`:''} title="Step rate ${lbl}">${lbl}</button>`;
         }).join('')}</div>${steplenRowHtml(ti)}`;
       row.appendChild(ctrl);
+      // A note held for more than one step: a bar along the bottom of its cells, and the cells it covers take the tint
+      // of a filled one. A bar stops at the end of the loop window (the sound itself carries on through the wrap).
+      // The covered cells are still ordinary empty cells: nothing about clicking, selecting or dragging changes.
+      const bars = noteBars(ti, maxSteps);
       for(let s=0;s<maxSteps;s++){
         const bl=(state.seqBlocks[ti]||{})[s];
         const isPlay=state.trackPlayheads[ti]===s;
         const cell=document.createElement('div');
         cell.className='voc-grid-step'+(s%4===0?' vg-group':'')+(bl?' vg-filled':'')+(isPlay&&bl?' vg-playing':'')
-          +(isStepSelected('seq',ti,s)?' selected':'')+((s<loopStart||s>=loopEnd)?' outside-loop':'');
+          +(isStepSelected('seq',ti,s)?' selected':'')+((s<loopStart||s>=loopEnd)?' outside-loop':'')
+          +(bars.head.has(s)?' vg-long':'')+(bars.held.has(s)?' vg-held':'')+(bars.cont.has(s)?' vg-cont':'');
         cell.dataset.zone='seq'; cell.dataset.ti = ti; cell.dataset.si = s;
+        if (bl || bars.held.has(s)) {
+          cell.style.setProperty('--acc', accentHex);
+          cell.style.setProperty('--acc-bg', accentAlpha);
+          cell.style.setProperty('--acc-border', accentBorder);
+        }
         if (bl) {
           cell.style.setProperty('--acc', accentHex);
           cell.style.setProperty('--acc-bg', accentAlpha);
@@ -4572,6 +4627,10 @@ function renderVolcaStepGrid() {
   const slideTitleOff = isCoast ? 'Portamento OFF — click to toggle' : 'Slide OFF — click to toggle';
   const blocks = state.seqBlocks[volcaOpenTi] || {};
   const steps  = Math.min(effTrackSteps(tr), 16);
+  // Long notes: a bar along the bottom edge of the cells a note covers. This grid is two rows of eight, so a bar
+  // that crosses from step 8 to step 9 is cut at the row end and picked up again at the start of the next row,
+  // with an arrow tip and a notch to say it goes on. (This grid counts from step 1 whatever the loop start is.)
+  const bars = noteBars(volcaOpenTi, steps);
 
   [0, 1].forEach(rowIdx => {
     const rowEl = document.getElementById('voc-row-' + rowIdx);
@@ -4585,8 +4644,13 @@ function renderVolcaStepGrid() {
       const inPunchRange = tr.punchEnabled && s >= tr.punchIn && s <= tr.punchOut;
 
       const unit = document.createElement('div');
+      const inBar = bars.head.has(s) || bars.held.has(s);
+      const barMore = bars.cont.has(s) && s % 8 === 7 && s + 1 < steps;       // goes on in the next row
+      const barFrom = bars.held.has(s) && s % 8 === 0 && s > 0 && bars.cont.has(s - 1);   // comes from the row above
       unit.className = 'voc-step-unit' + (bl?' has-note':'') + (isSel?' selected':'') + (isPlay?' playing':'')
-        + (inPunchRange?' punch-range':'') + (punchMarkStage>0?' punch-marking':'');
+        + (inPunchRange?' punch-range':'') + (punchMarkStage>0?' punch-marking':'')
+        + (inBar?' vbar':'') + (bars.held.has(s)?' vbar-held':'')
+        + (bars.cont.has(s) && !barMore ? ' vbar-cont' : '') + (barMore?' vbar-more':'') + (barFrom?' vbar-from':'');
       unit.style.setProperty('--acc', accent);
       unit.dataset.step = s;
 
