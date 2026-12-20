@@ -425,32 +425,7 @@
     .midi-activity-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--border-2); transition: background 0.05s, box-shadow 0.05s; flex-shrink: 0; }
     .midi-activity-dot.flash { background: #22c55e; box-shadow: 0 0 5px rgba(34,197,94,0.85); }
 
-    /* ── Latency Debug HUD ──────────────────────────────────────────── */
-    #debug-hud {
-      position: fixed; bottom: 14px; right: 14px; z-index: 300;
-      width: 260px; background: rgba(10,10,10,0.92); border: none;
-      border-radius: 0; padding: 10px 12px; font-family: 'SF Mono', Menlo, monospace;
-      font-size: 12px; color: var(--text-muted); display: none; backdrop-filter: blur(4px);
-      box-shadow: 0 8px 30px rgba(0,0,0,0.5); pointer-events: none;
-    }
-    #debug-hud.open { display: block; }
-    .debug-hud-title {
-      font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--text);
-      margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
-    }
-    .debug-hud-row {
-      display: flex; justify-content: space-between; gap: 8px; padding: 3px 0;
-      font-variant-numeric: tabular-nums;
-    }
-    .debug-hud-row .val { color: var(--text); }
-    .debug-hud-row .val.warn { color: #f59e0b; }
-    .debug-hud-copy-btn {
-      pointer-events: auto; background: var(--surface-2); border: none;
-      border-radius: 0; color: var(--text-muted); font-size: 11px; font-family: inherit;
-      padding: 4px 9px; cursor: pointer; transition: all 0.1s;
-    }
-    .debug-hud-copy-btn:hover { color: var(--text); border-color: var(--border-3); }
-
+    /* ── Debug report: the DEBUG switch records in the background and shows this when it is switched off ── */
     #debug-export-bg {
       position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 400;
       display: none; align-items: center; justify-content: center;
@@ -462,23 +437,16 @@
       display: flex; flex-direction: column; box-shadow: 0 32px 80px rgba(0,0,0,0.7);
     }
     .debug-export-top {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 14px;       font-size: 12px; letter-spacing: 0.06em; color: var(--text-muted);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 14px; font-size: 12px; letter-spacing: 0.06em; color: var(--text-muted);
     }
+    .debug-export-actions { display: flex; align-items: center; gap: 10px; }
+    #debug-export-hint { font-size: 11px; letter-spacing: 0; color: var(--text-dim); }
     #debug-export-text {
       flex: 1; width: 100%; resize: none; border: none; outline: none;
       background: #0c0c0c; color: var(--text); font-family: 'SF Mono', Menlo, monospace;
       font-size: 12px; line-height: 1.5; padding: 12px 14px;
     }
-    .debug-hud-row .val.bad  { color: #ef4444; }
-    .debug-hud-title-r { display: flex; align-items: center; gap: 8px; }
-    .debug-hud-close { padding: 2px 7px; line-height: 1.2; font-size: 12px; }
-    .debug-hud-log {
-      margin-top: 8px; max-height: 110px; overflow-y: auto;
-      font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums;
-      pointer-events: auto; user-select: text;
-    }
-    .debug-hud-log div { padding: 1px 0; }
 
     .scene-btn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
 
@@ -869,7 +837,14 @@
     .voc-step-key { font-size: 9px; color: var(--text-dim); font-weight: 700; letter-spacing: 0.06em; }
     /* Virtual keyboard */
     .voc-kb-section { padding: 12px 18px 16px; }
-    .voc-kb { position: relative; height: 70px; user-select: none; }
+    .voc-kb { position: relative; height: 70px; user-select: none; touch-action: none; }   /* touch-action: a finger plays, it does not scroll or zoom */
+    /* Performance strip: the sound controls you reach for while playing, under the piano */
+    .voc-perf { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; }
+    .voc-perf:empty { display: none; }
+    .voc-perf-item { display: flex; flex-direction: column; gap: 2px; flex: 1 1 84px; min-width: 76px; }
+    .voc-perf-name { display: flex; justify-content: space-between; gap: 6px; font-size: 9px; color: var(--text-dim); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+    .voc-perf-val { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .voc-perf .voc-slider { height: 4px; padding: 8px 0; background-color: #3a3a3a; background-clip: content-box; touch-action: none; }   /* a taller hit area for a finger, a track you can see */
     .voc-kb-whites { display: flex; height: 100%; position: relative; }
     .voc-wkey {
       flex: 1; height: 100%; border: 1px solid #3a3a3a; border-top: none;
@@ -1133,7 +1108,7 @@
       <div class="toggle-switch" id="ext-clock-toggle" title="Follow incoming MIDI clock (e.g. from an OP-Z) instead of setting BPM manually"></div>
       <div id="ext-clock-dot" title="Lit when external clock pulses are being received"></div>
       <span class="fx-name" style="margin-left:10px;">DEBUG</span>
-      <div class="toggle-switch" id="debug-toggle" title="Show live latency monitor (Cmd+Shift+D)"></div>
+      <div class="toggle-switch" id="debug-toggle" title="Record a latency and MIDI log in the background. Switch off to see the report (Cmd+Shift+D)"></div>
     </div>
   </div>
 </div>
@@ -1141,15 +1116,16 @@
 <!-- CLOCK TO device list (opens above the FX bar) -->
 <div class="clock-to-menu" id="clock-to-menu" role="group" aria-label="Clock to" tabindex="-1"></div>
 
-<!-- ── Latency Debug HUD ──────────────────────────────────────────────── -->
-<div id="debug-hud"></div>
-
-<!-- ── Debug log export modal ─────────────────────────────────────────── -->
+<!-- ── Debug report (opens when the DEBUG recording is switched off) ───────────── -->
 <div id="debug-export-bg">
-  <div class="debug-export-panel">
+  <div class="debug-export-panel" role="dialog" aria-modal="true" aria-labelledby="debug-export-title">
     <div class="debug-export-top">
-      <span>DEBUG LOG — text is pre-selected, press Cmd/Ctrl+C to copy</span>
-      <button class="overlay-close" id="debug-export-close">✕</button>
+      <span id="debug-export-title">DEBUG REPORT</span>
+      <span class="debug-export-actions">
+        <span id="debug-export-hint"></span>
+        <button class="btn-primary" id="debug-copy-btn" title="Copy the whole report to the clipboard">⧉ Copy</button>
+        <button class="overlay-close" id="debug-export-close" aria-label="Close">✕</button>
+      </span>
     </div>
     <textarea id="debug-export-text" readonly spellcheck="false"></textarea>
   </div>
@@ -1299,6 +1275,7 @@
             <button class="voc-kb-btn keys-toggle on" id="voc-keys-toggle" title="Computer keyboard plays notes (the letters printed on the piano). Click to use the letter keys Q–H to select steps instead.">⌨ KEYS: PLAY</button>
             <span class="voc-kb-hint" id="voc-keys-hint"></span>
           </div>
+          <div class="voc-perf" id="voc-perf" aria-label="Performance controls"></div>
         </div>
       </div>
       <!-- SYNTH panel -->
@@ -1641,7 +1618,7 @@ function applyHistorySnapshot(snap) {
   if (volcaOpenTi !== null && !state.seqTracks[volcaOpenTi]) closeVolcaOverlay();   // undo took the open track away
   syncMIDIClock();             // a clock pill or a track's MIDI output may have come back different
   render();
-  if (volcaOpenTi !== null) { renderVolcaStepGrid(); renderVolcaSynth(); renderVolcaMidi(); }
+  if (volcaOpenTi !== null) { renderVolcaStepGrid(); renderVolcaPerf(); renderVolcaSynth(); renderVolcaMidi(); }
   updateUndoRedoButtons();
 }
 function performUndo() {
@@ -2360,28 +2337,31 @@ function handleMidiInMessage(e) {
   }
 }
 
-// ── Latency Debug Monitor ───────────────────────────────────────────────
-// For live hardware testing: tracks how long it takes from an incoming MIDI
-// message being received to the outgoing echo/send, and how long the step
-// grid re-render takes (the main suspect for any felt lag during live overdub).
+// ── Debug recording ─────────────────────────────────────────────────────
+// For live hardware testing. Switch DEBUG on and PPPlayer records in the background: how long it takes from an
+// incoming MIDI message to the outgoing echo, how long the step grid re-render takes (the main suspect for any
+// felt lag during live overdub), and a line for every MIDI send/receive/lifecycle event. Nothing is shown while
+// it records. Switch DEBUG off and the report opens in an overlay with a Copy button.
 let debugMonitorOn = false;
 const debugStats = {
   echoLatency: { last: null, max: 0, avg: 0, count: 0 },
   renderTime:  { last: null, max: 0, avg: 0, count: 0 },
 };
 const debugLog = [];
-const DEBUG_LOG_LIMIT = 500;
+const DEBUG_LOG_LIMIT = 5000;     // a background take can be long: at 8 sequencer lines a second this is ten minutes
+let debugDropped = 0;             // events pushed out of the log because it was full
+let debugStartedAt = null;        // Date, when this recording began
+let debugStartPerf = 0;           // performance.now() then
 let debugSessionStartMs = null; // set on play-start, so log lines can show +Xms since play began
 
 function debugRecord(bucket, ms) {
+  if (!debugMonitorOn) return;
   const s = debugStats[bucket];
   s.last = ms;
   s.max = Math.max(s.max, ms);
   s.count++;
   s.avg = s.avg + (ms - s.avg) / s.count;
-  if (debugMonitorOn) renderDebugHUD();
 }
-let debugLogSeq = 0;   // bumps on every change to the log, so the panel repaints the list only when it changed
 function debugLogEvent(label, ms) {
   debugLogLine(`${label}: ${ms.toFixed(1)}ms`);
 }
@@ -2389,10 +2369,9 @@ function debugLogEvent(label, ms) {
 // "no sound" or "weird for a couple seconds" report can be diagnosed from the
 // actual event trace instead of guessing.
 function debugLogLine(text) {
+  if (!debugMonitorOn) return;
   debugLog.push({ t: performance.now(), text });
-  if (debugLog.length > DEBUG_LOG_LIMIT) debugLog.shift();
-  debugLogSeq++;
-  if (debugMonitorOn) renderDebugHUD();
+  if (debugLog.length > DEBUG_LOG_LIMIT) { debugLog.shift(); debugDropped++; }
 }
 function debugLogMidi(tag, { note, ch, out, cc, val } = {}) {
   const sincePlay = debugSessionStartMs !== null ? ` +${(performance.now() - debugSessionStartMs).toFixed(0)}ms` : '';
@@ -2402,59 +2381,13 @@ function debugLogMidi(tag, { note, ch, out, cc, val } = {}) {
   if (cc !== undefined) msg += ` cc=${cc} val=${val}`;
   debugLogLine(msg);
 }
-function debugFmt(s, warnMs, badMs) {
-  if (s.last === null) return '<span class="val">—</span>';
-  const cls = s.last >= badMs ? 'val bad' : s.last >= warnMs ? 'val warn' : 'val';
-  return `<span class="${cls}">${s.last.toFixed(1)}ms</span> <span style="color:var(--text-dim)">max ${s.max.toFixed(1)} · avg ${s.avg.toFixed(1)}</span>`;
-}
-// The panel is built ONCE and only its numbers and log list are repainted. Rebuilding the whole panel
-// (as before) replaced the buttons every 300 ms, so a click that straddled a rebuild was lost.
-let debugRenderQueued = false, debugLogPainted = -1;
-function renderDebugHUD() {                       // cheap to call often: one repaint per frame
-  if (!debugMonitorOn || debugRenderQueued) return;
-  debugRenderQueued = true;
-  requestAnimationFrame(() => { debugRenderQueued = false; paintDebugHUD(); });
-}
-function buildDebugHUD(el) {
-  el.innerHTML = `
-    <div class="debug-hud-title"><span>LATENCY MONITOR</span><span class="debug-hud-title-r"><span id="debug-hud-state"></span><button class="debug-hud-copy-btn debug-hud-close" id="debug-close-btn" title="Close the monitor (Cmd+Shift+D)" aria-label="Close">✕</button></span></div>
-    <div class="debug-hud-row"><span>MIDI IN → echo OUT</span><span id="debug-hud-echo" style="display:contents"></span></div>
-    <div class="debug-hud-row"><span>Grid render</span><span id="debug-hud-render" style="display:contents"></span></div>
-    <div style="display:flex;justify-content:flex-end;gap:6px;margin:6px 0 2px;">
-      <span id="debug-hud-count" style="color:var(--text-dim);font-size:8px;align-self:center;margin-right:auto;"></span>
-      <button class="debug-hud-copy-btn" id="debug-clear-btn" title="Clear the log — do this right before reproducing a specific issue so the copy stays focused">Clear</button>
-      <button class="debug-hud-copy-btn" id="debug-copy-btn" title="Copy the whole log to the clipboard">⧉ Copy log</button>
-    </div>
-    <div class="debug-hud-log" id="debug-hud-log"></div>
-  `;
-  debugLogPainted = -1;
-}
-function paintDebugHUD() {
-  const el = document.getElementById('debug-hud');
-  if (!el || !debugMonitorOn) return;
-  if (!el.querySelector('#debug-hud-log')) buildDebugHUD(el);
-  const $ = id => document.getElementById(id);
-  $('debug-hud-state').textContent = state.playing ? '● live' : 'stopped';
-  $('debug-hud-echo').innerHTML   = debugFmt(debugStats.echoLatency, 8, 20);
-  $('debug-hud-render').innerHTML = debugFmt(debugStats.renderTime, 8, 20);
-  $('debug-hud-count').textContent = `${debugLog.length} event${debugLog.length === 1 ? '' : 's'}`;
-  if (debugLogPainted !== debugLogSeq) {          // the list is only rewritten when it actually changed
-    debugLogPainted = debugLogSeq;
-    const frag = document.createDocumentFragment();
-    for (let i = debugLog.length - 1; i >= 0; i--) {   // newest first; textContent, so device names can't inject markup
-      const d = document.createElement('div');
-      d.textContent = debugLog[i].text;
-      frag.appendChild(d);
-    }
-    if (!debugLog.length) { const d = document.createElement('div'); d.textContent = 'no events yet — play a note'; frag.appendChild(d); }
-    $('debug-hud-log').replaceChildren(frag);
-  }
-}
 function buildDebugReportText() {
   const fmtNum = v => v === null ? '—' : v.toFixed(1);
+  const secs = debugStartedAt ? Math.round((performance.now() - debugStartPerf) / 1000) : 0;
   const lines = [
     'PPPlayer Latency/Debug Report',
-    'Generated: ' + new Date().toISOString(),
+    `Recorded: ${debugStartedAt ? debugStartedAt.toISOString() : '—'} → ${new Date().toISOString()} (${secs} s)`,
+    `Events: ${debugLog.length}` + (debugDropped ? ` (the oldest ${debugDropped} were dropped: the log keeps the last ${DEBUG_LOG_LIMIT})` : ''),
     '',
     `MIDI IN -> echo OUT: last ${fmtNum(debugStats.echoLatency.last)}ms, max ${debugStats.echoLatency.max.toFixed(1)}ms, avg ${debugStats.echoLatency.avg.toFixed(1)}ms`,
     `Grid render: last ${fmtNum(debugStats.renderTime.last)}ms, max ${debugStats.renderTime.max.toFixed(1)}ms, avg ${debugStats.renderTime.avg.toFixed(1)}ms`,
@@ -2462,34 +2395,34 @@ function buildDebugReportText() {
     'Event log (oldest -> newest):',
   ];
   if (debugLog.length === 0) {
-    lines.push('(empty — no events captured yet)');
+    lines.push('(empty — no events were captured while recording)');
   } else {
     const t0 = debugLog[0].t;
     debugLog.forEach(e => lines.push(`[+${(e.t - t0).toFixed(0)}ms] ${e.text}`));
   }
   return lines.join('\n');
 }
-// Opens a modal with the full report in a selected, readonly textarea. This is
-// the LAST RESORT for "Copy log", used only when the browser refuses both clipboard
-// routes (see copyDebugReport). Cmd/Ctrl+C against a pre-selected textarea always works.
-function openDebugExport() {
+// The report overlay: the text is frozen at the moment of switching off, in a read-only box with everything selected,
+// so Cmd/Ctrl+C always works even when the Copy button is refused by the browser.
+function openDebugExport(text) {
   closeClockMenu(false);
-  const text = buildDebugReportText();
   const ta = document.getElementById('debug-export-text');
   ta.value = text;
+  document.getElementById('debug-export-hint').textContent = '';
+  const btn = document.getElementById('debug-copy-btn');
+  clearTimeout(debugCopyTimer);
+  btn.textContent = '⧉ Copy';
   document.getElementById('debug-export-bg').classList.add('open');
   // focus/select deferred a frame: calling it synchronously right after the
   // display:none -> flex toggle can silently no-op in some browsers before
   // layout has actually happened.
   requestAnimationFrame(() => { ta.focus(); ta.select(); });
-  navigator.clipboard?.writeText(text).catch(() => {}); // best-effort convenience, textarea is the guarantee
 }
 function closeDebugExport() {
   document.getElementById('debug-export-bg').classList.remove('open');
 }
-// Copy goes straight to the clipboard (no pop-up). Two ways are tried: the modern clipboard API, then the
-// older execCommand copy (some embedded browsers refuse the first and allow the second). The pre-selected
-// text box above is only the last resort, when both are refused.
+// Copy goes straight to the clipboard. Two ways are tried: the modern clipboard API, then the older execCommand
+// copy (some embedded browsers refuse the first and allow the second). If both are refused the text stays selected.
 let debugCopyTimer = null;
 function copyTextLegacy(text) {
   const ta = document.createElement('textarea');
@@ -2504,31 +2437,32 @@ function copyTextLegacy(text) {
   return ok;
 }
 async function copyDebugReport(btn) {
-  const text = buildDebugReportText();
+  const ta = document.getElementById('debug-export-text');
+  const text = ta.value;
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (err) { ok = copyTextLegacy(text); }
-  if (!ok) { openDebugExport(); return; }
+  if (!ok) {
+    document.getElementById('debug-export-hint').textContent = 'Copy was blocked: the text is selected, press Cmd/Ctrl+C';
+    ta.focus(); ta.select();
+    return;
+  }
+  document.getElementById('debug-export-hint').textContent = '';
   btn.textContent = '✓ Copied';
   clearTimeout(debugCopyTimer);
-  debugCopyTimer = setTimeout(() => { btn.textContent = '⧉ Copy log'; }, 1500);
+  debugCopyTimer = setTimeout(() => { btn.textContent = '⧉ Copy'; }, 1500);
 }
-document.getElementById('debug-hud').addEventListener('click', e => {
-  const btn = e.target.closest('button');
-  if (!btn) return;
-  btn.blur();                                     // a focused button would catch the next Space press
-  if (btn.id === 'debug-copy-btn') copyDebugReport(btn);
-  if (btn.id === 'debug-close-btn') toggleDebugMonitor();
-  if (btn.id === 'debug-clear-btn') {
-    debugLog.length = 0;
-    debugLogSeq++;
-    debugStats.echoLatency = { last: null, max: 0, avg: 0, count: 0 };
-    debugStats.renderTime  = { last: null, max: 0, avg: 0, count: 0 };
-    paintDebugHUD();
-  }
+document.getElementById('debug-copy-btn').addEventListener('click', e => {
+  e.currentTarget.blur();                         // a focused button would catch the next Space press
+  copyDebugReport(e.currentTarget);
 });
 document.getElementById('debug-export-close').addEventListener('click', closeDebugExport);
 document.getElementById('debug-export-bg').addEventListener('click', e => {
   if (e.target.id === 'debug-export-bg') closeDebugExport();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('debug-export-bg').classList.contains('open')) {
+    e.preventDefault(); closeDebugExport();
+  }
 });
 function withRenderTiming(fn) {
   return function(...args) {
@@ -3081,11 +3015,25 @@ document.getElementById('ext-clock-toggle').addEventListener('click', () => {
   }
 });
 
+// DEBUG switch (and Cmd+Shift+D). On: start a fresh recording and show nothing. Off: stop it and open the report.
 function toggleDebugMonitor() {
-  debugMonitorOn = !debugMonitorOn;
-  document.getElementById('debug-toggle').classList.toggle('on', debugMonitorOn);
-  document.getElementById('debug-hud').classList.toggle('open', debugMonitorOn);
-  if (debugMonitorOn) paintDebugHUD();
+  const sw = document.getElementById('debug-toggle');
+  if (!debugMonitorOn) {
+    closeDebugExport();                           // (Cmd+Shift+D while a report is open starts the next take)
+    debugLog.length = 0; debugDropped = 0;
+    debugStats.echoLatency = { last: null, max: 0, avg: 0, count: 0 };
+    debugStats.renderTime  = { last: null, max: 0, avg: 0, count: 0 };
+    debugStartedAt = new Date(); debugStartPerf = performance.now();
+    debugMonitorOn = true;
+    sw.classList.add('on');
+    debugLogLine('[DEBUG] recording started');
+  } else {
+    debugLogLine('[DEBUG] recording stopped');
+    const report = buildDebugReportText();        // built before the switch goes off: its last line is in it
+    debugMonitorOn = false;
+    sw.classList.remove('on');
+    openDebugExport(report);
+  }
 }
 document.getElementById('debug-toggle').addEventListener('click', toggleDebugMonitor);
 document.addEventListener('keydown', e => {
@@ -3094,7 +3042,6 @@ document.addEventListener('keydown', e => {
     toggleDebugMonitor();
   }
 });
-setInterval(() => { if (debugMonitorOn) renderDebugHUD(); }, 300);
 
 async function startPlay() {
   if (state.paused) { resumePlay(); return; }
@@ -4689,6 +4636,7 @@ function openVolcaOverlay(ti) {
   document.getElementById('voc-btn-step').classList.toggle('active', volcaRecMode==='step');
   renderVolcaStepGrid();
   renderVolcaKeyboard();
+  renderVolcaPerf();
   if (isCrave) renderCraveConfig(); else renderVolcaSynth();
   renderVolcaMidi();
   document.getElementById('volca-ov-bg').classList.add('open');
@@ -4706,6 +4654,11 @@ function setVTab(name) {
     const p = document.getElementById('vpanel-' + n);
     if (p) p.classList.toggle('active', n === name);
   });
+  // the strip and the SYNTH tab show the same params: redraw the one that is coming up so neither is stale
+  if (volcaOpenTi !== null) {
+    if (name === 'vseq') renderVolcaPerf();
+    else if (name === 'vsynth' && state.seqTracks[volcaOpenTi].type !== 'crave') renderVolcaSynth();
+  }
 }
 
 function renderVolcaStepGrid() {
@@ -4740,7 +4693,7 @@ function renderVolcaStepGrid() {
   // More than one line: grow the panel's fixed height by the lines it needs, or the piano and its controls drop out
   // of view. Worst case per line (tallest velocity bar), so the size depends on the track's length and nothing a
   // note does. 197 = what the tab needs besides its lines (measured). In a short window it stops at the window and scrolls.
-  const needH = Math.max(332, 197 + rows * (VOC_VEL_BAR_MAX + 64 + 4));
+  const needH = Math.max(332, 197 + rows * (VOC_VEL_BAR_MAX + 64 + 4) + (VOC_PERF_KEYS[tr.type] ? VOC_PERF_H : 0));
   panelEl.querySelector('.v-panels').style.height = needH > 332 ? `max(332px, min(${needH}px, calc(100vh - 200px)))` : '';
   // Long notes: a bar along the bottom edge of the cells a note covers. A bar that runs past the end of a line is cut
   // there and picked up again at the start of the next line, with an arrow tip and a notch to say it goes on.
@@ -4851,6 +4804,21 @@ function pianoKeyUp(note, e) {
   finishNoteHold(hold, e.timeStamp);
 }
 
+// One key of the on-screen piano. Pointer events, so every finger on a touch screen is its own note. A mouse or pen
+// that leaves the key stops it (as before); a touch stays with its key until it lifts.
+function bindPianoKey(keyEl, note) {
+  keyEl.addEventListener('mousedown', e => e.preventDefault());                    // no focus steal, no text selection
+  keyEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pianoKeyDown(note, e);
+    keyEl.classList.add('pressed');
+  });
+  const release = e => { pianoKeyUp(note, e); keyEl.classList.remove('pressed'); };
+  keyEl.addEventListener('pointerup', release);
+  keyEl.addEventListener('pointercancel', release);
+  keyEl.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') release(e); });
+}
+
 function renderVolcaKeyboard() {
   const whites = document.getElementById('voc-kb-whites');
   const blacks = document.getElementById('voc-kb-blacks');
@@ -4898,9 +4866,7 @@ function renderVolcaKeyboard() {
         lbl.textContent = midiNoteName(note);
         key.appendChild(lbl);
       }
-      key.addEventListener('mousedown', e => { e.preventDefault(); pianoKeyDown(note, e); key.classList.add('pressed'); });
-      key.addEventListener('mouseup',   e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
-      key.addEventListener('mouseleave',e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
+      bindPianoKey(key, note);
       whites.appendChild(key);
     });
   });
@@ -4912,9 +4878,7 @@ function renderVolcaKeyboard() {
   topLbl.className = 'voc-wkey-lbl';
   topLbl.textContent = midiNoteName(topC);
   topKey.appendChild(topLbl);
-  topKey.addEventListener('mousedown', e => { e.preventDefault(); pianoKeyDown(topC, e); topKey.classList.add('pressed'); });
-  topKey.addEventListener('mouseup',   e => { pianoKeyUp(topC, e); topKey.classList.remove('pressed'); });
-  topKey.addEventListener('mouseleave',e => { pianoKeyUp(topC, e); topKey.classList.remove('pressed'); });
+  bindPianoKey(topKey, topC);
   whites.appendChild(topKey);
 
   // Black keys (absolutely positioned)
@@ -4928,9 +4892,7 @@ function renderVolcaKeyboard() {
       const leftPct   = ((oct * 7 + offset) / WK_COUNT) * 100;
       const halfBkPct = (100 / WK_COUNT * 0.6 / 2);
       key.style.left  = `calc(${leftPct.toFixed(2)}% - ${halfBkPct.toFixed(2)}%)`;
-      key.addEventListener('mousedown', e => { e.preventDefault(); pianoKeyDown(note, e); key.classList.add('pressed'); });
-      key.addEventListener('mouseup',   e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
-      key.addEventListener('mouseleave',e => { pianoKeyUp(note, e); key.classList.remove('pressed'); });
+      bindPianoKey(key, note);
       blacks.appendChild(key);
     });
   });
@@ -4982,6 +4944,52 @@ function vocKeyOff(note) {
   const ch  = (tr.midiChannel - 1) & 0xF;
   if (out) out.send([0x80 | ch, note, 0]);
   if (debugMonitorOn) debugLogMidi('PREVIEW-OFF', { note, ch, out });
+}
+
+// ── Performance strip ────────────────────────────────────────────────────
+// The controls you reach for while playing, next to the keys instead of on the SYNTH tab. Same CCs, same
+// `tr.params` as the SYNTH tab (nothing new is stored); setVTab redraws whichever panel it shows, so the two agree.
+// Octave and the three VCO pitches stay on SYNTH (set once, then left). The Crave has no CCs (its config is SysEx).
+const VOC_PERF_KEYS = {
+  'volca-bass': ['slideTime', 'expression', 'gateTime', 'egAttack', 'egDecay', 'cutoffEgInt', 'lfoRate', 'lfoInt'],
+  '0coast':     ['portamentoTime', 'portamentoOn'],
+};
+const VOC_PERF_LABEL = { slideTime:'Slide', expression:'Expr', gateTime:'Gate', egAttack:'Attack', egDecay:'Decay', cutoffEgInt:'Cut EG',
+                         lfoRate:'LFO rate', lfoInt:'LFO int', portamentoTime:'Porta time', portamentoOn:'Porta on' };
+const VOC_PERF_H = 42;   // px the strip adds to the SEQUENCE tab (margin + label + slider), for the panel height
+function renderVolcaPerf() {
+  const host = document.getElementById('voc-perf');
+  if (!host) return;
+  host.innerHTML = '';
+  if (volcaOpenTi === null) return;
+  const tr   = state.seqTracks[volcaOpenTi];
+  const keys = tr && VOC_PERF_KEYS[tr.type];
+  if (!keys) return;
+  const ccList = tr.type === '0coast' ? COAST_CCS : VOLCA_CCS;
+  const accent = tr.type === '0coast' ? '#06aed4' : '#f59e0b';
+  keys.forEach(key => {
+    const cc = ccList.find(c => c.key === key);
+    if (!cc) return;
+    const val  = tr.params[key] ?? 64;
+    const item = document.createElement('label');
+    item.className = 'voc-perf-item';
+    item.title = cc.name;
+    item.innerHTML = `
+      <span class="voc-perf-name"><span>${VOC_PERF_LABEL[key] || cc.name}</span><span class="voc-perf-val">${val}</span></span>
+      <input type="range" min="0" max="127" value="${val}" class="voc-slider" style="accent-color:${accent}">`;
+    const input = item.querySelector('input');
+    input.addEventListener('input', () => {
+      const v = parseInt(input.value);
+      tr.params[key] = v;
+      item.querySelector('.voc-perf-val').textContent = v;
+      const out = getVolcaOutput(tr.midiOutputId);
+      if (out) out.send([0xB0 | ((tr.midiChannel - 1) & 0xF), cc.cc, v]);
+    });
+    // a slider that keeps focus would swallow the arrow keys that move the selected step
+    input.addEventListener('change', () => input.blur());
+    input.addEventListener('pointerup', () => input.blur());
+    host.appendChild(item);
+  });
 }
 
 function renderVolcaSynth() {
