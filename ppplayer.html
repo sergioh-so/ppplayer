@@ -2474,6 +2474,7 @@ function debugReportOpen() { return document.getElementById('debug-export-bg').c
 window.addEventListener('keydown', e => {
   if (!debugReportOpen()) return;
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') return;   // the DEBUG shortcut still works: it starts the next take
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') return;                  // so does Save: the browser's own "save page" must not open instead
   if (e.key === 'Escape') { e.preventDefault(); closeDebugExport(); }
   else if (e.key === 'Tab') {                                                          // Tab stays inside the dialog
     e.preventDefault();
@@ -4816,12 +4817,6 @@ function pianoKeyDown(note, e) {
   const hold = vocKeyOn(note, e.timeStamp, 'piano');
   if (hold) pianoHolds.set(note, hold); else pianoHolds.delete(note);
 }
-function pianoKeyUp(note, e) {
-  const hold = pianoHolds.get(note);
-  pianoHolds.delete(note);
-  vocKeyOff(note);
-  finishNoteHold(hold, e.timeStamp);
-}
 
 // One key of the on-screen piano. Pointer events, so every finger on a touch screen is its own note. A mouse or pen
 // that leaves the key stops it (as before); a touch stays with its key until it lifts.
@@ -4830,22 +4825,33 @@ function pianoKeyUp(note, e) {
 // release is fixed at the press, so it holds even when the keys were rebuilt (octave change), the editor was
 // closed or the track changed meanwhile (pianoReleaseAll).
 const pianoDown = new Map();
+// The note-off goes where the note-on went (output and channel stored at the press), even if the track's channel or
+// output was changed under a held finger. A computer key holding the same note keeps it sounding.
+function pianoSendOff(d) {
+  for (const h of vocHeldKeys.values()) if (h.note === d.note && h.out === d.out && h.ch === d.ch) return;
+  try { if (d.out) d.out.send([0x80 | d.ch, d.note, 0]); } catch (err) { /* the device went away */ }
+  if (debugMonitorOn) debugLogMidi('PREVIEW-OFF', { note: d.note, ch: d.ch, out: d.out });
+}
 function pianoRelease(pointerId, e) {
   const d = pianoDown.get(pointerId);
   if (!d) return;
   pianoDown.delete(pointerId);
   const others = [...pianoDown.values()];
-  if (!others.some(x => x.note === d.note)) pianoKeyUp(d.note, e);            // two fingers on one note: it ends with the last
+  if (!others.some(x => x.note === d.note && x.out === d.out && x.ch === d.ch)) {   // two fingers on one note: it ends with the last
+    const hold = pianoHolds.get(d.note);
+    pianoHolds.delete(d.note);
+    pianoSendOff(d);
+    finishNoteHold(hold, e.timeStamp);
+  }
   if (!others.some(x => x.keyEl === d.keyEl)) d.keyEl.classList.remove('pressed');
 }
 function pianoReleaseAll() {
+  const sent = [];
   for (const d of pianoDown.values()) {
     d.keyEl.classList.remove('pressed');
-    let heldByKey = false;                                                    // a computer key may hold the same note
-    for (const h of vocHeldKeys.values()) if (h.note === d.note && h.out === d.out && h.ch === d.ch) heldByKey = true;
-    if (heldByKey) continue;
-    try { if (d.out) d.out.send([0x80 | d.ch, d.note, 0]); } catch (err) { /* the device went away */ }
-    if (debugMonitorOn) debugLogMidi('PREVIEW-OFF', { note: d.note, ch: d.ch, out: d.out });
+    if (sent.some(x => x.note === d.note && x.ch === d.ch && x.out === d.out)) continue;   // two fingers on one note: one note-off
+    sent.push(d);
+    pianoSendOff(d);
   }
   pianoDown.clear();
   pianoHolds.clear();
@@ -5470,7 +5476,7 @@ function vocReleaseKey(code) {
   const keyEl = document.querySelector(`#voc-kb [data-note="${h.note}"]`);
   if (keyEl) keyEl.classList.remove('pressed');
 }
-function vocReleaseAll() { [...vocHeldKeys.keys()].forEach(code => vocReleaseKey(code)); pianoReleaseAll(); }
+function vocReleaseAll() { pianoReleaseAll(); [...vocHeldKeys.keys()].forEach(code => vocReleaseKey(code)); }   // fingers first: a note a key also holds is then cut once, by the key
 function vocTakeHold(code) {
   const h = vocHeldKeys.get(code);
   const hold = h ? h.hold : null;
