@@ -1751,6 +1751,17 @@ let sequence = null, loopPassCount = 0, seqTickCounter = 0;
 // collects which tracks just had a queued change applied on the current
 // tick, so the engine loop knows when it needs to re-render/commit.
 let trackCursors = {}, pendingTrackLenChange = {}, appliedLenChangeThisTick = [];
+// When each track's recent steps sounded, so a note played live can be put on the NEAREST step (nearestLiveStep).
+// trackStepLog[ti] = the last few { si, at, len, next }: the step, its start in audio-context seconds, its length in
+// seconds, and the step that follows it (loop wrap and a queued loop change already applied). Reset wherever
+// trackCursors is.
+let trackStepLog = {};
+const TRACK_STEP_LOG_MAX = 16;
+// Notes written live onto a step whose turn in the sequencer has NOT come yet (they were snapped forward, and the
+// step's callback only runs a look-ahead before its beat). The key already sounded when it went down; the
+// sequencer must not play it a second time this pass (a retrigger on a mono synth, at slow tempos up to 0.4 of a
+// step later). playStep takes the note out of the set the moment it meets it, so the note plays from the next pass.
+let liveFresh = new WeakSet();
 
 async function ensureAudio() {
   if (audioReady) return;
@@ -1995,7 +2006,7 @@ function resetTrackLoop(ti) {
 function startSequencer(restart) {
   loopPassCount = 0;
   seqTickCounter = 0;
-  trackCursors = {};
+  trackCursors = {}; trackStepLog = {}; liveFresh = new WeakSet();
   pendingTrackLenChange = {};
   state.seqTracks.forEach((tr, ti) => { trackCursors[ti] = { cursor: effLoopStart(tr) }; });
   if (sequence) { sequence.stop(); sequence.dispose(); sequence=null; }
@@ -2161,12 +2172,17 @@ function playStep(time,tick) {
       const div = track.clockDiv || 'x1';
       const blocks = state.seqBlocks[ti] || {};
       const fireOne = (offsetSec) => {
-        stepMap[ti] = cur.cursor;
-        if (audible && blocks[cur.cursor]) {
-          if (isClatterTrack(track)) playClatterHit(track, blocks[cur.cursor], time + offsetSec);
-          else playMidiNote(track, blocks[cur.cursor], time + offsetSec, ti, cur.cursor);
+        const si = cur.cursor;
+        stepMap[ti] = si;
+        const fresh = blocks[si] ? liveFresh.delete(blocks[si]) : false;   // a note just played live onto this step: it sounded already
+        if (audible && blocks[si] && !fresh) {
+          if (isClatterTrack(track)) playClatterHit(track, blocks[si], time + offsetSec);
+          else playMidiNote(track, blocks[si], time + offsetSec, ti, si);
         }
         advanceTrackCursor(ti, cur);
+        const log = trackStepLog[ti] || (trackStepLog[ti] = []);
+        log.push({ si, at: time + offsetSec, len: trackStepSec(track), next: cur.cursor });
+        if (log.length > TRACK_STEP_LOG_MAX) log.shift();
       };
       if (div === 'x4') {
         if (tick % 4 !== 0) return;
@@ -2219,7 +2235,7 @@ function finishPlayback(time) {
   state.paused   = false;
   state.playhead = -1;
   state.trackPlayheads = {};
-  trackCursors = {};
+  trackCursors = {}; trackStepLog = {}; liveFresh = new WeakSet();
   pendingTrackLenChange = {};
   document.getElementById('btn-play').classList.remove('play-active');
   document.getElementById('btn-pause').classList.remove('play-active');
@@ -2334,7 +2350,7 @@ function handleMidiInMessage(e) {
     debugRecord('echoLatency', echoMs);
     debugLogEvent(`note ${d1} in→out`, echoMs);
     flashActivity(liveArmedTi);
-    const hold = newNoteHold(captureLiveNote(liveArmedTi, d1, d2), e.timeStamp, 'midi');
+    const hold = newNoteHold(captureLiveNote(liveArmedTi, d1, d2, e.timeStamp), e.timeStamp, 'midi');
     if (hold) midiHolds.set(d1, hold); else midiHolds.delete(d1);
   } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
     if (out) out.send([0x80 | ch, d1, 0]);
@@ -2554,19 +2570,49 @@ function flashActivity(ti) {
   dot._flashTimer = setTimeout(() => dot.classList.remove('flash'), 90);
 }
 
-// writes an incoming note into the step grid at the current playhead position,
-// so playing along on an external controller (e.g. an OP-Z) builds the pattern
+// The step a note played live belongs on: the NEAREST one. Pressed in the first half of a step, it stays on that
+// step; pressed in the second half, it goes to the next (so a hair before the beat lands on the beat, not a whole
+// step early). `stamp` is the event's timeStamp (what the key or the MIDI driver reported), so the time the
+// handler took to run does not count; without one, now.
+// The timing comes from trackStepLog, not from trackPlayheads: that map is moved by a timer and lags by a few ms.
+// The log holds the steps the sequencer has already scheduled, up to the Tone look-ahead in the future, so the entry
+// that is sounding at the press is the newest one that started at or before it. Anything that does not fit (no
+// log, a press before the first entry, a log gone stale, e.g. just after a Pause) falls back to the step the
+// playhead shows, which is what a live note always used.
+// Returns { si, pending }. `pending` is true when the note lands on a step the sequencer has not read yet this
+// pass (the newest log entry is the one sounding, so the step after it has not had its callback): the sequencer
+// would play the note again on the beat, so captureLiveNote marks it in liveFresh.
+function nearestLiveStep(ti, stamp) {
+  const shown = { si: state.trackPlayheads[ti], pending: false };
+  const log = trackStepLog[ti];
+  if (!log || !log.length) return shown;
+  const pressAt = Tone.context.rawContext.currentTime - (performance.now() - (stamp ?? performance.now())) / 1000;
+  let at = -1;
+  for (let i = log.length - 1; i >= 0; i--) { if (log[i].at <= pressAt + 0.001) { at = i; break; } }
+  if (at < 0) return shown;
+  const e = log[at];
+  if (!(e.len > 0)) return shown;
+  const phase = Math.max(0, (pressAt - e.at) / e.len);   // (a press within the 1 ms tolerance before the step counts as its start)
+  if (!(phase < 1.5)) return shown;                       // stale (or NaN): do not guess
+  const newest = at === log.length - 1;
+  if (phase >= 1) return { si: e.next, pending: true };   // the step after e is overdue (its callback has not run yet), and we are in it
+  return phase >= 0.5 ? { si: e.next, pending: newest } : { si: e.si, pending: false };
+}
+
+// writes an incoming note into the step grid at the nearest step to the moment it was played (see
+// nearestLiveStep), so playing along on an external controller (e.g. an OP-Z) builds the pattern
 // live while the loop repeats, overdub-style — untouched steps are left alone.
 // Returns what it wrote ({ ti, trackRef, si, block, snap }), or null when it wrote nothing (not playing, no
 // playhead yet, not a MIDI track, outside the punch window). The note is always a plain one-step block here;
 // how long the key is then held is added by finishNoteHold() when the key comes up.
-function captureLiveNote(ti, note, velocity) {
+function captureLiveNote(ti, note, velocity, stamp) {
   if (ti === null || !state.playing) return null;
-  const si = state.trackPlayheads[ti];
-  if (si == null) return null; // this track hasn't ticked yet (e.g. the instant after Play)
+  if (state.trackPlayheads[ti] == null) return null; // this track hasn't ticked yet (e.g. the instant after Play)
   const tr = state.seqTracks[ti];
   if (!tr || !isMidiTrackType(tr)) return null;
-  if (tr.punchEnabled && (si < tr.punchIn || si > tr.punchOut)) return null;
+  const { si, pending } = nearestLiveStep(ti, stamp);
+  if (si == null) return null;
+  if (tr.punchEnabled && (si < tr.punchIn || si > tr.punchOut)) return null;   // judged on the step the note lands on
   const blockType = midiBlockTypeFor(tr);
   const slideKey  = slideKeyFor(tr);
   if (!state.seqBlocks[ti]) state.seqBlocks[ti] = {};
@@ -2574,6 +2620,7 @@ function captureLiveNote(ti, note, velocity) {
   const block = { type: blockType, note, velocity };
   if (slideKey) block[slideKey] = prev ? (prev[slideKey]||false) : false;
   state.seqBlocks[ti][si] = block;
+  if (pending) liveFresh.add(block);   // snapped forward onto a step still to come: it has sounded, do not play it again this pass
   renderSeqZone();
   if (volcaOpenTi === ti) renderVolcaStepGrid();
   commitHistory();
@@ -3081,6 +3128,7 @@ function pausePlay() {
   clatterCancel();
   flushLongNotes();                 // a note with a length would otherwise keep sounding through the pause
   discardAllHolds();                // a key held now is not timed across a pause
+  liveFresh = new WeakSet();        // a note marked as already sounded would be skipped after the resume
   pauseMIDIClock();
   Object.values(plRunners).forEach(r => {
     r.ytPlayers.forEach(p => { try { p.pauseVideo(); } catch(e){} });
@@ -3118,7 +3166,7 @@ function stopPlay() {
   stopAllRunners();
   state.playing=false; state.paused=false; state.playhead=-1;
   state.trackPlayheads = {};
-  trackCursors = {};
+  trackCursors = {}; trackStepLog = {}; liveFresh = new WeakSet();
   pendingTrackLenChange = {};
   document.getElementById('btn-play').classList.remove('play-active');
   document.getElementById('btn-pause').classList.remove('play-active');
@@ -3300,6 +3348,7 @@ document.getElementById('btn-remove-seq-track').addEventListener('click', () => 
   if (copySourceTi === ti) copySourceTi = null;
   delete state.trackPlayheads[ti];
   delete trackCursors[ti];
+  delete trackStepLog[ti];
   delete pendingTrackLenChange[ti];
   render();
   commitHistory();
@@ -3438,6 +3487,7 @@ function removeSeqTrackAt(ti) {
   };
   state.trackPlayheads = reindexMap(state.trackPlayheads);
   trackCursors = reindexMap(trackCursors);
+  trackStepLog = reindexMap(trackStepLog);
   pendingTrackLenChange = reindexMap(pendingTrackLenChange);
   if (selectedStep && selectedStep.zone==='seq') {
     if (selectedStep.ti === ti) selectedStep = null;
@@ -4783,7 +4833,7 @@ function renderVolcaStepGrid() {
       hint.textContent = `Step ${volcaStepSel + 1} selected — press a key below`;
     } else {
       const punchNote = tr.punchEnabled ? ` (punched to steps ${tr.punchIn+1}–${tr.punchOut+1})` : '';
-      hint.textContent = (state.playing ? 'Recording — play notes to capture' : 'Start transport to record live') + punchNote;
+      hint.textContent = (state.playing ? 'Recording — each note goes to the nearest step' : 'Start transport to record live') + punchNote;
     }
   }
 }
@@ -4918,7 +4968,7 @@ function vocKeyOn(note, stamp, source) {
     renderSeqZone();
     commitHistory();
   } else if (volcaRecMode === 'live') {
-    return newNoteHold(captureLiveNote(volcaOpenTi, note, 100), stamp, source);
+    return newNoteHold(captureLiveNote(volcaOpenTi, note, 100, stamp), stamp, source);
   }
   return null;
 }
@@ -6354,7 +6404,7 @@ function resetTransientUi() {
   liveArmedTi = null; lenArmedTi = null; copySourceTi = null; selectedStep = null;
   discardAllHolds();
   pendingActivations = new Set();
-  trackCursors = {}; pendingTrackLenChange = {}; appliedLenChangeThisTick = [];
+  trackCursors = {}; trackStepLog = {}; liveFresh = new WeakSet(); pendingTrackLenChange = {}; appliedLenChangeThisTick = [];
 }
 
 /* ── Samples folder ──────────────────────────────────────────────────────
